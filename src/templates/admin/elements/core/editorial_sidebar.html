@@ -1,0 +1,28 @@
+{% load i18n %}
+<li class="gold-queue-section">
+    <details class="gold-queue-details" {% if workspace_sidebar.selected_scope != "journal" and request.resolver_match.url_name != "core_journal_workflow" %}open{% endif %}>
+        <summary><i class="fa fa-inbox" aria-hidden="true"></i><span>My Assignments</span></summary>
+        <ul class="gold-queue-list">
+            {% include "admin/elements/core/editorial_sidebar_links.html" with queues=workspace_sidebar.personal_queues only %}
+            <li class="gold-queue-caption">Needs attention</li>
+            {% include "admin/elements/core/editorial_sidebar_links.html" with queues=workspace_sidebar.personal_attention only %}
+        </ul>
+    </details>
+</li>
+{% if workspace_sidebar.can_oversee %}
+<li class="gold-queue-section">
+    <details class="gold-queue-details" {% if workspace_sidebar.selected_scope == "journal" or request.resolver_match.url_name == "core_journal_workflow" %}open{% endif %}>
+        <summary><i class="fa fa-sitemap" aria-hidden="true"></i><span>Journal Workflow</span></summary>
+        <ul class="gold-queue-list">
+            {% include "admin/elements/core/editorial_sidebar_links.html" with queues=workspace_sidebar.journal_queues only %}
+            <li class="gold-queue-caption">Needs attention</li>
+            {% include "admin/elements/core/editorial_sidebar_links.html" with queues=workspace_sidebar.journal_attention only %}
+        </ul>
+    </details>
+    {% if request.user.is_staff and request.user.is_active %}
+        <a class="gold-edit-workflow" href="{% url 'core_journal_workflow' %}" {% if request.resolver_match.url_name == "core_journal_workflow" %}aria-current="page"{% endif %}>
+            <i class="fa fa-sliders" aria-hidden="true"></i> Edit Workflow
+        </a>
+    {% endif %}
+</li>
+{% endif %}

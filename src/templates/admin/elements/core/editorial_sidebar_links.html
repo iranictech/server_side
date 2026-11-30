@@ -1,0 +1,8 @@
+{% for queue in queues %}
+    <li>
+        <a class="gold-queue-link" href="{{ queue.url }}" {% if queue.selected %}aria-current="page"{% endif %} title="{{ queue.label }}">
+            <span class="gold-queue-name">{{ queue.sidebar_label }}</span>
+            <span class="gold-queue-count{% if not queue.count %} is-zero{% endif %}">{{ queue.count }}</span>
+        </a>
+    </li>
+{% endfor %}

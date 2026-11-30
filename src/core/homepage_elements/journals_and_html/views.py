@@ -10,7 +10,10 @@ from security.decorators import editor_user_required
 from core.homepage_elements.journals_and_html import forms
 from press import models as press_models
 
+from security.journal_management import journal_management_required
 
+
+@journal_management_required
 @editor_user_required
 def journals_and_html(request):
     html_setting, c = press_models.PressSetting.objects.get_or_create(

@@ -1,5 +1,7 @@
 from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib import messages
+from django.db import transaction
+from django.core.exceptions import PermissionDenied
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
@@ -71,9 +73,11 @@ def manage_article_workflow(request, article_id):
 @require_POST
 @has_journal
 @editor_user_required
+@transaction.atomic
 def move_to_next_workflow_element(request, article_id):
     article = get_object_or_404(
-        submission_models.Article, pk=article_id, journal=request.journal
+        submission_models.Article.objects.select_for_update(),
+        pk=article_id, journal=request.journal
     )
 
     current_stage = request.POST.get("current_stage", None)
@@ -85,8 +89,17 @@ def move_to_next_workflow_element(request, article_id):
         )
         return redirect(article.current_workflow_element_url)
 
+    element = article.current_workflow_element
+    if element is None:
+        raise PermissionDenied("No active workflow element.")
+    if element.element_name == "review" and (
+        article.stage != submission_models.STAGE_ACCEPTED
+        or article.date_accepted is None
+    ):
+        raise PermissionDenied("Record an acceptance decision before leaving review.")
+
     workflow_kwargs = {
-        "handshake_url": article.current_workflow_element.handshake_url,
+        "handshake_url": element.handshake_url,
         "request": request,
         "article": article,
         "switch_stage": True,

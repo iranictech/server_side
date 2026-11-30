@@ -1,0 +1,215 @@
+name: Gold - Permissions and Workflow
+on:
+  push:
+    branches:
+      - 'audit/gold-*'
+      - 'feature/journal-role-permissions'
+      - 'main'
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gold-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+  JANEWAY_SETTINGS_MODULE: gold_ci_settings
+  PYTHONPATH: .github/gold-ci:src
+
+jobs:
+  sqlite_tests:
+    name: SQLite / ${{ matrix.suite }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [gold-regression, policy-acceptance, native-security, submission,
+                review, reviewer-matching, copyediting, production, typesetting,
+                proofing, publication, api, core-admin, main-workspace]
+    env:
+      DB_VENDOR: sqlite
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libmagic1 libxml2-dev libxslt1-dev libpq-dev poppler-utils
+      - name: Install project dependencies
+        run: |
+          python -m pip install --src lib/ -r requirements.txt -r dev-requirements.txt
+          mkdir -p logs
+      - name: Run isolated tests
+        env:
+          GOLD_SUITE: ${{ matrix.suite }}
+        run: |
+          set -o pipefail
+          mkdir -p ci-results
+          python .github/gold-ci/run.py "$GOLD_SUITE" 2>&1 | tee "ci-results/$GOLD_SUITE.log"
+          python .github/gold-ci/run.py --verify-count "$GOLD_SUITE" "ci-results/$GOLD_SUITE.log"
+      - name: Upload test logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gold-sqlite-${{ matrix.suite }}
+          path: ci-results/
+          if-no-files-found: warn
+          retention-days: 7
+
+  postgres_tests:
+    name: PostgreSQL / ${{ matrix.suite }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [gold-regression, policy-acceptance, native-security, submission,
+                review, reviewer-matching, copyediting, production, typesetting,
+                proofing, publication, api, core-admin, main-workspace]
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: gold_ci
+          POSTGRES_USER: gold_ci
+          POSTGRES_PASSWORD: gold_ci_disposable
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U gold_ci -d gold_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DB_VENDOR: postgres
+      DB_NAME: gold_ci
+      DB_USER: gold_ci
+      DB_PASSWORD: gold_ci_disposable
+      DB_HOST: 127.0.0.1
+      DB_PORT: '5432'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libmagic1 libxml2-dev libxslt1-dev libpq-dev poppler-utils
+      - name: Install project dependencies
+        run: |
+          python -m pip install --src lib/ -r requirements.txt -r dev-requirements.txt
+          mkdir -p logs
+      - name: Run isolated tests
+        env:
+          GOLD_SUITE: ${{ matrix.suite }}
+        run: |
+          set -o pipefail
+          mkdir -p ci-results
+          python .github/gold-ci/run.py "$GOLD_SUITE" 2>&1 | tee "ci-results/$GOLD_SUITE.log"
+          python .github/gold-ci/run.py --verify-count "$GOLD_SUITE" "ci-results/$GOLD_SUITE.log"
+      - name: Upload test logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gold-postgres-${{ matrix.suite }}
+          path: ci-results/
+          if-no-files-found: warn
+          retention-days: 7
+
+  postgres_migrations:
+    name: PostgreSQL / real migration graph
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: gold_ci
+          POSTGRES_USER: gold_ci
+          POSTGRES_PASSWORD: gold_ci_disposable
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U gold_ci -d gold_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DB_VENDOR: postgres
+      DB_NAME: gold_ci
+      DB_USER: gold_ci
+      DB_PASSWORD: gold_ci_disposable
+      DB_HOST: 127.0.0.1
+      DB_PORT: '5432'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libmagic1 libxml2-dev libxslt1-dev libpq-dev
+      - name: Install project dependencies
+        run: |
+          python -m pip install --src lib/ -r requirements.txt -r dev-requirements.txt
+          mkdir -p logs
+      - name: Check and migrate disposable database
+        run: |
+          set -o pipefail
+          mkdir -p ci-results
+          python .github/gold-ci/run.py migrations 2>&1 | tee ci-results/postgres.log
+      - name: Upload migration logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gold-postgres
+          path: ci-results/
+          retention-days: 7
+
+  quality:
+    name: Source / Python syntax
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m compileall -q src
+      - run: python -m compileall -q .github/gold-ci
+
+  gate:
+    name: Gold quality gate
+    runs-on: ubuntu-22.04
+    needs: [sqlite_tests, postgres_tests, postgres_migrations, quality]
+    if: always()
+    steps:
+      - name: Require every job to pass
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          python - <<'PY'
+          import json, os
+          jobs = json.loads(os.environ["RESULTS"])
+          bad = {k: v["result"] for k, v in jobs.items() if v["result"] != "success"}
+          if bad:
+              raise SystemExit(f"Quality gate failed: {bad}")
+          print("All required CI jobs passed.")
+          PY

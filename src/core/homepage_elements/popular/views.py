@@ -6,7 +6,10 @@ from core.homepage_elements.popular import forms
 
 from security.decorators import editor_user_required
 
+from security.journal_management import journal_management_required
 
+
+@journal_management_required
 @editor_user_required
 def featured_articles(request):
     form = forms.FeaturedForm(journal=request.journal)

@@ -11,6 +11,8 @@ from submission import models as submission_models
 from review import models as review_models
 from proofing import models as proofing_models
 
+from core.editorial_roles import SENIOR_EDITOR_SLUGS
+
 
 def task_runner(task):
     if task.task_type == "slack_message":
@@ -103,7 +105,7 @@ def process_reviewer_digest(journal, user_role):
 
 def process_digest_items(journal, user_role):
     text = None
-    if user_role.role.slug == "editor":
+    if user_role.role.slug in SENIOR_EDITOR_SLUGS:
         text = process_editor_digest(journal, user_role)
     elif user_role.role.slug == "author":
         text = process_revision_digest(journal, user_role)

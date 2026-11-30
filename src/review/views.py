@@ -29,6 +29,7 @@ from core import (
 )
 from events import logic as event_logic
 from review import models, logic, forms, hypothesis
+from reviewer_matching.invitation_policy import enforce_reviewer_invitation_coi
 from review.const import (
     EditorialDecisions as ED,
     ReviewerDecisions as RD,
@@ -51,6 +52,9 @@ from security.decorators import (
 from submission import models as submission_models, forms as submission_forms
 from utils import models as util_models, ithenticate, shared, setting_handler
 from utils.logger import get_logger
+
+from core.editorial_roles import SENIOR_EDITOR_SLUGS, can_receive_editor_assignment, normalize_assignment_type
+from core import gold_editor_assignment_permissions as editor_permissions
 
 logger = get_logger(__name__)
 
@@ -150,11 +154,14 @@ def unassigned_article(request, article_id):
         assignment.editor.pk
         for assignment in models.EditorAssignment.objects.filter(article=article)
     ]
-    editors = core_models.AccountRole.objects.filter(
-        role__slug="editor", journal=request.journal
-    ).exclude(user__id__in=current_editors)
+    senior_memberships = core_models.AccountRole.objects.filter(
+        role__slug__in=SENIOR_EDITOR_SLUGS,
+        journal=request.journal,
+        user__is_active=True,
+    ).exclude(user__id__in=current_editors).select_related("user")
+    editors = list({role.user_id: role for role in senior_memberships}.values())
     section_editors = core_models.AccountRole.objects.filter(
-        role__slug="section-editor", journal=request.journal
+        role__slug="section-editor", journal=request.journal, user__is_active=True
     ).exclude(user__id__in=current_editors)
 
     template = "review/unassigned_article.html"
@@ -238,16 +245,19 @@ def view_ithenticate_report(request, article_id):
     return render(request, template, context)
 
 
+@require_POST
 @senior_editor_user_required
 def assign_editor_move_to_review(request, article_id, editor_id, assignment_type):
     """Allows an editor to assign another editor to an article and moves to review."""
-    assign_editor(
+    response = assign_editor(
         request, article_id, editor_id, assignment_type, should_redirect=False
     )
+    if response is not None:
+        return response
     return move_to_review(request, article_id)
 
 
-@senior_editor_user_required
+@editor_permissions.editor_action_access("assign_editor", write_only=True)
 def assign_editor(
     request, article_id, editor_id, assignment_type, should_redirect=True
 ):
@@ -267,19 +277,38 @@ def assign_editor(
     )
     editor = get_object_or_404(core_models.Account, pk=editor_id)
 
-    if not editor.has_an_editor_role(request):
+    try:
+        assignment_type = normalize_assignment_type(assignment_type)
+    except ValueError as error:
+        raise Http404(str(error)) from error
+
+    if not can_receive_editor_assignment(editor, request.journal, assignment_type):
         messages.add_message(
-            request, messages.WARNING, "User is not an Editor or Section Editor"
+            request, messages.WARNING,
+            "User is not enrolled in the requested editorial role in this journal.",
         )
         return redirect(
-            reverse("review_unassigned_article", kwargs={"article_id": article.pk})
+            editor_permissions.assignment_return(request, article)
         )
 
-    _, created = logic.assign_editor(article, editor, assignment_type, request)
-    messages.add_message(
-        request, messages.SUCCESS, "{0} added as an Editor".format(editor.full_name())
-    )
+    if editor_permissions.matrix_controls_editor_actions(request, article):
+        if not editor_permissions.no_editorial_conflict(article, editor):
+            raise PermissionDenied("The proposed editor is an author of this manuscript.")
+        if models.EditorAssignment.objects.filter(article=article, editor=editor).exists():
+            messages.add_message(request, messages.WARNING, "This account already has an editorial assignment on this manuscript.")
+            return redirect(editor_permissions.assignment_return(request, article))
+
+    assignment, created = logic.assign_editor(article, editor, assignment_type, request)
+    if created:
+        messages.add_message(
+            request, messages.SUCCESS,
+            f"{editor.full_name()} added as {assignment.editor_role_label}.",
+        )
     if created and should_redirect:
+        if not editor_permissions.editor_action_allowed(request, article, "notify_editor"):
+            return redirect(editor_permissions.assignment_return(request, article))
+        if editor_permissions.matrix_controls_editor_actions(request, article):
+            return redirect(reverse("review_assignment_notification", kwargs={"article_id": article.pk, "editor_id": editor.pk}))
         return redirect(
             "{0}?return={1}".format(
                 reverse(
@@ -293,15 +322,15 @@ def assign_editor(
         messages.add_message(
             request,
             messages.WARNING,
-            "{0} is already an Editor on this article.".format(editor.full_name()),
+            f"{editor.full_name()} is already assigned as {assignment.editor_role_label} on this article.",
         )
     if should_redirect:
         return redirect(
-            reverse("review_unassigned_article", kwargs={"article_id": article_id})
+            editor_permissions.assignment_return(request, article)
         )
 
 
-@senior_editor_user_required
+@editor_permissions.editor_action_access("remove_editor")
 def unassign_editor(request, article_id, editor_id):
     """Unassigns an editor from an article"""
     article = get_object_or_404(
@@ -355,7 +384,7 @@ def unassign_editor(request, article_id, editor_id):
             )
 
             return redirect(
-                reverse("review_unassigned_article", kwargs={"article_id": article_id})
+                editor_permissions.assignment_return(request, article)
             )
 
     template = "review/unassign_editor.html"
@@ -368,7 +397,7 @@ def unassign_editor(request, article_id, editor_id):
     return render(request, template, context)
 
 
-@senior_editor_user_required
+@editor_permissions.editor_action_access("notify_editor")
 def assignment_notification(request, article_id, editor_id):
     """
     A senior editor can sent a notification to an assigned editor.
@@ -387,20 +416,11 @@ def assignment_notification(request, article_id, editor_id):
         models.EditorAssignment, article=article, editor=editor, notified=False
     )
 
-    email_context = logic.get_assignment_context(request, article, editor, assignment)
-    form = core_forms.SettingEmailForm(
-        setting_name="editor_assignment",
-        email_context=email_context,
-        request=request,
-    )
+    form = logic.assignment_email_form(request, article, editor, assignment)
 
     if request.POST:
-        form = core_forms.SettingEmailForm(
-            request.POST,
-            request.FILES,
-            setting_name="editor_assignment",
-            email_context=email_context,
-            request=request,
+        form = logic.assignment_email_form(
+            request, article, editor, assignment, request.POST, request.FILES
         )
         if form.is_valid():
             kwargs = {
@@ -414,14 +434,9 @@ def assignment_notification(request, article_id, editor_id):
                 event_logic.Events.ON_EDITOR_MANUALLY_ASSIGNED, **kwargs
             )
 
-            if request.GET.get("return", None):
+            if request.GET.get("return", None) and not editor_permissions.matrix_controls_editor_actions(request, article):
                 return redirect(request.GET.get("return"))
-            else:
-                return redirect(
-                    reverse(
-                        "review_unassigned_article", kwargs={"article_id": article_id}
-                    )
-                )
+            return redirect(editor_permissions.assignment_return(request, article))
 
     template = "review/assignment_notification.html"
     context = {
@@ -630,7 +645,7 @@ def delete_review_round(request, article_id, round_id):
         pk=article_id,
         journal=request.journal,
     )
-    review_round = get_object_or_404(models.ReviewRound, pk=round_id)
+    review_round = get_object_or_404(models.ReviewRound, pk=round_id, article=article)
 
     if request.POST:
         if "delete" in request.POST:
@@ -680,7 +695,7 @@ def add_files(request, article_id, round_id):
     )
     review_round = get_object_or_404(
         models.ReviewRound.objects.prefetch_related("review_files"),
-        pk=round_id,
+        pk=round_id, article=article,
     )
 
     if request.POST:
@@ -704,8 +719,11 @@ def add_files(request, article_id, round_id):
                 )
             )
 
-        for file in request.POST.getlist("file"):
-            file = core_models.File.objects.get(id=file)
+        selected_files = [
+            get_object_or_404(article.manuscript_files, pk=file_id)
+            for file_id in request.POST.getlist("file")
+        ]
+        for file in selected_files:
             review_round.review_files.add(file)
             messages.add_message(
                 request, messages.INFO, "File {0} added.".format(file.label)
@@ -739,8 +757,8 @@ def remove_file(request, article_id, round_id, file_id):
         pk=article_id,
         journal=request.journal,
     )
-    review_round = get_object_or_404(models.ReviewRound, pk=round_id)
-    file = get_object_or_404(core_models.File, pk=file_id)
+    review_round = get_object_or_404(models.ReviewRound, pk=round_id, article=article)
+    file = get_object_or_404(review_round.review_files, pk=file_id)
 
     if review_round.round_number == article.current_review_round():
         review_round.review_files.remove(file)
@@ -1320,7 +1338,12 @@ def notify_reviewer(request, article_id, review_id):
         pk=article_id,
         journal=request.journal,
     )
-    review = get_object_or_404(models.ReviewAssignment, pk=review_id)
+    review = get_object_or_404(
+        models.ReviewAssignment,
+        pk=review_id,
+        article=article,
+    )
+    enforce_reviewer_invitation_coi(article, review.reviewer)
 
     email_context = logic.get_reviewer_notification_context(
         request, article, request.user, review
@@ -1385,7 +1408,7 @@ def view_review(request, article_id, review_id):
         pk=article_id,
         journal=request.journal,
     )
-    review = get_object_or_404(models.ReviewAssignment, pk=review_id)
+    review = get_object_or_404(models.ReviewAssignment, pk=review_id, article=article)
     visibility_form = forms.ReviewVisibilityForm(
         instance=review,
     )
@@ -1476,8 +1499,10 @@ def edit_review_answer(request, article_id, review_id, answer_id):
         pk=article_id,
         journal=request.journal,
     )
-    review = get_object_or_404(models.ReviewAssignment, pk=review_id)
-    answer = get_object_or_404(models.ReviewAssignmentAnswer, pk=answer_id)
+    review = get_object_or_404(models.ReviewAssignment, pk=review_id, article=article)
+    answer = get_object_or_404(
+        models.ReviewAssignmentAnswer, pk=answer_id, assignment=review
+    )
 
     form = forms.GeneratedForm(answer=answer)
 
@@ -1531,7 +1556,7 @@ def edit_review(request, article_id, review_id):
         pk=article_id,
         journal=request.journal,
     )
-    review = get_object_or_404(models.ReviewAssignment, pk=review_id)
+    review = get_object_or_404(models.ReviewAssignment, pk=review_id, article=article)
 
     if review.date_complete:
         messages.add_message(
@@ -1589,7 +1614,7 @@ def delete_review(request, article_id, review_id):
         pk=article_id,
         journal=request.journal,
     )
-    review = get_object_or_404(models.ReviewAssignment, pk=review_id)
+    review = get_object_or_404(models.ReviewAssignment, pk=review_id, article=article)
 
     if review.date_complete:
         messages.add_message(
@@ -1649,7 +1674,7 @@ def withdraw_review(request, article_id, review_id):
         pk=article_id,
         journal=request.journal,
     )
-    review = get_object_or_404(models.ReviewAssignment, pk=review_id)
+    review = get_object_or_404(models.ReviewAssignment, pk=review_id, article=article)
 
     if review.date_complete:
         messages.add_message(
@@ -1727,7 +1752,7 @@ def reset_review(request, article_id, review_id):
         pk=article_id,
         journal=request.journal,
     )
-    review = get_object_or_404(models.ReviewAssignment, pk=review_id)
+    review = get_object_or_404(models.ReviewAssignment, pk=review_id, article=article)
 
     if request.POST:
         review.is_complete = False

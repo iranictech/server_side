@@ -151,6 +151,10 @@ def user_can_manage_file(func):
             pk=file_object_id,
         )
 
+        article_id = kwargs.get("article_id")
+        if article_id is not None and str(file_object.article_id) != str(article_id):
+            raise Http404
+
         if can_manage_file(request, file_object):
             return func(request, *args, **kwargs)
 
@@ -163,10 +167,16 @@ def can_manage_file(request, file_object):
     """
     Determines if a user can view and download a file in the Typesetting Plugin.
     """
-    if request.user.is_anonymous:
-        return redirect("{0}?next={1}".format(reverse("core_login"), request.path))
+    user = getattr(request, "user", None)
+    journal = getattr(request, "journal", None)
+    if not user or not user.is_authenticated or not user.is_active or not journal:
+        return False
+    if not file_object.article_id or not submission_models.Article.objects.filter(
+        pk=file_object.article_id, journal=journal,
+    ).exists():
+        return False
 
-    if request.user.is_staff or request.user.is_editor(request):
+    if user.is_staff or user.is_editor(request) or user.has_active_manager_authority(request):
         return True
 
     if file_object.article_id:

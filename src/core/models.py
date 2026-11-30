@@ -74,6 +74,8 @@ from utils import logic as utils_logic
 from utils.forms import plain_text_validator
 from production import logic as production_logic
 
+from core.editorial_roles import LEGACY_EDITOR, SENIOR_EDITOR_SLUGS
+
 fs = JanewayFileSystemStorage()
 logger = get_logger(__name__)
 
@@ -735,10 +737,14 @@ class Account(AbstractBaseUser, PermissionsMixin):
 
     def add_account_role(self, role_slug, journal):
         role = Role.objects.get(slug=role_slug)
+        if role.journal_id is not None and role.journal_id != getattr(journal, "pk", None):
+            raise ValidationError("Role belongs to another journal.")
         return AccountRole.objects.get_or_create(role=role, user=self, journal=journal)
 
     def remove_account_role(self, role_slug, journal):
         role = Role.objects.get(slug=role_slug)
+        if role.journal_id is not None and role.journal_id != getattr(journal, "pk", None):
+            raise ValidationError("Role belongs to another journal.")
         AccountRole.objects.get(role=role, user=self, journal=journal).delete()
 
     @cached_property
@@ -762,10 +768,13 @@ class Account(AbstractBaseUser, PermissionsMixin):
         if staff_override and (self.is_staff or self.is_journal_manager(journal)):
             return True
         else:
+            # Legacy callers of check_role("editor") address the senior
+            # editorial capability, not a distinct post-merge role.
+            slugs = SENIOR_EDITOR_SLUGS if role == LEGACY_EDITOR else (role,)
             return AccountRole.objects.filter(
                 user=self,
                 journal=journal,
-                role__slug=role,
+                role__slug__in=slugs,
             ).exists()
 
     def is_journal_manager(self, journal):
@@ -816,8 +825,8 @@ class Account(AbstractBaseUser, PermissionsMixin):
 
     def is_editor(self, request, journal=None):
         """
-        Return whether the user is operating as Editor in the current
-        Active Role context.
+        Compatibility method for senior editorial capabilities.
+        The canonical active role is Editor-in-Chief.
 
         Explicit journal checks are intentionally preserved for existing
         backend code paths that pass a journal directly.
@@ -825,7 +834,10 @@ class Account(AbstractBaseUser, PermissionsMixin):
         if journal is not None:
             return self.check_role(journal, "editor")
 
-        return self.has_active_role(request, "editor")
+        return (
+            self.is_editor_in_chief(request)
+            or self.has_active_role(request, LEGACY_EDITOR)
+        )
 
     def is_editor_in_chief(self, request):
         """
@@ -853,26 +865,45 @@ class Account(AbstractBaseUser, PermissionsMixin):
         """
         return self.has_senior_editor_role(request) or self.is_section_editor(request)
 
+    def has_active_manager_authority(self, request):
+        """Manager override is tied to the current journal and active context."""
+        return bool(
+            self.is_authenticated
+            and self.is_active
+            and getattr(request, "journal", None) is not None
+            and self.has_active_role(request, "journal-manager", staff_override=False)
+        )
+
+    def has_operational_role(self, request, role):
+        """Request authorization; check_role remains a membership lookup."""
+        if not self.is_authenticated or not self.is_active:
+            return False
+        if self.is_staff:
+            return True
+        if self.has_active_manager_authority(request):
+            return True
+        return self.has_active_role(request, role, staff_override=False)
+
     def is_reviewer(self, request):
-        return self.check_role(request.journal, "reviewer")
+        return self.has_operational_role(request, "reviewer")
 
     def is_author(self, request):
         return self.check_role(request.journal, "author")
 
     def is_proofreader(self, request):
-        return self.check_role(request.journal, "proofreader")
+        return self.has_operational_role(request, "proofreader")
 
     def is_production(self, request):
-        return self.check_role(request.journal, "production")
+        return self.has_operational_role(request, "production")
 
     def is_copyeditor(self, request):
-        return self.check_role(request.journal, "copyeditor")
+        return self.has_operational_role(request, "copyeditor")
 
     def is_typesetter(self, request):
-        return self.check_role(request.journal, "typesetter")
+        return self.has_operational_role(request, "typesetter")
 
     def is_proofing_manager(self, request):
-        return self.check_role(request.journal, "proofing-manager")
+        return self.has_operational_role(request, "proofing-manager")
 
     def is_repository_manager(self, repository):
         if self in repository.managers.all():
@@ -1059,6 +1090,11 @@ class PasswordResetToken(models.Model):
 
 
 class Role(models.Model):
+    # NULL denotes the installed global role catalogue; new roles are journal-owned.
+    journal = models.ForeignKey(
+        "journal.Journal", null=True, blank=True, on_delete=models.CASCADE,
+        related_name="custom_roles",
+    )
     name = models.CharField(
         max_length=100,
         help_text="Display name for this role (can include spaces and capital letters)",
@@ -1092,6 +1128,18 @@ class AccountRole(models.Model):
         Role,
         on_delete=models.CASCADE,
     )
+
+    def validate_role_scope(self):
+        if self.role_id and self.role.journal_id is not None and self.role.journal_id != self.journal_id:
+            raise ValidationError("A custom role can only belong to its own journal.")
+
+    def clean(self):
+        super().clean()
+        self.validate_role_scope()
+
+    def save(self, *args, **kwargs):
+        self.validate_role_scope()
+        return super().save(*args, **kwargs)
 
     class Meta:
         unique_together = ("journal", "user", "role")
@@ -3407,3 +3455,25 @@ class Location(models.Model):
             str(self.country) if self.country else "",
         ]
         return ", ".join([element for element in elements if element])
+
+
+class JournalRolePermission(models.Model):
+    """Explicit permission grant, scoped to a journal and existing role."""
+    journal = models.ForeignKey("journal.Journal", on_delete=models.CASCADE)
+    role = models.ForeignKey(Role, on_delete=models.CASCADE)
+    code = models.CharField(max_length=100)
+
+    class Meta:
+        unique_together = ("journal", "role", "code")
+
+
+class JournalRolePermissionChange(models.Model):
+    """Record permission changes made through the permission engine."""
+    journal = models.ForeignKey("journal.Journal", on_delete=models.CASCADE)
+    role = models.ForeignKey(Role, null=True, on_delete=models.SET_NULL)
+    actor = models.ForeignKey(Account, null=True, on_delete=models.SET_NULL)
+    role_slug = models.CharField(max_length=100)
+    actor_role = models.CharField(max_length=100)
+    added = models.JSONField(default=list)
+    removed = models.JSONField(default=list)
+    created = models.DateTimeField(auto_now_add=True)

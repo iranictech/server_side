@@ -6,6 +6,8 @@ from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from core import models
+from core.gold_operation_permissions import can_manage_operations, explicit_codes, marker
+from journal.models import Journal
 from utils import setting_handler
 
 
@@ -20,7 +22,7 @@ def update_role_permissions(request, slug):
     if not request.journal:
         raise PermissionDenied
 
-    if not (request.user.is_staff or request.user.is_journal_manager(request.journal)):
+    if not can_manage_operations(request):
         raise PermissionDenied
 
     role = get_object_or_404(models.Role, slug=slug)
@@ -36,6 +38,9 @@ def update_role_permissions(request, slug):
         raise PermissionDenied
 
     with transaction.atomic():
+        journal = Journal.objects.select_for_update().get(pk=request.journal.pk)
+        if any(marker(name) in explicit_codes(journal, role) for name in MANAGED_PERMISSIONS):
+            raise PermissionDenied("Use the independent Operation Permissions page.")
         for permission_name in MANAGED_PERMISSIONS:
             submitted = submitted_permissions[permission_name]
 
@@ -66,7 +71,7 @@ def update_role_permissions(request, slug):
 def get_role_permission_context(request, role):
     can_manage = (
         request.user.is_authenticated
-        and (request.user.is_staff or request.user.is_journal_manager(request.journal))
+        and can_manage_operations(request)
         and role.slug == "editor-in-chief"
     )
 

@@ -9,7 +9,10 @@ from django.shortcuts import redirect, render
 from core.homepage_elements.preprints import forms
 from security.decorators import editor_user_required
 
+from security.journal_management import journal_management_required
 
+
+@journal_management_required
 @editor_user_required
 def preprints(request):
     form = forms.PreprintForm(instance=request.press)

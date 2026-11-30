@@ -1,4 +1,5 @@
 from django.test import TestCase
+from django.utils import timezone
 from django.shortcuts import reverse
 from django.urls.base import clear_script_prefix
 
@@ -15,12 +16,10 @@ class TestLogic(TestCase):
         cls.press = helpers.create_press()
         cls.journal_one, cls.journal_two = helpers.create_journals()
         cls.editor = helpers.create_user(
-            "typesetter@janeway.systems",
-            roles=["editor"],
+            "editor@janeway.systems",
+            roles=["editor-in-chief"],
             journal=cls.journal_one,
-            atrrs={
-                "is_active": True,
-            },
+            is_active=True,
         )
         cls.typesetter = helpers.create_user(
             "typesetter@janeway.systems",
@@ -53,9 +52,9 @@ class TestLogic(TestCase):
             editor=cls.editor,
         )
         cls.archived_typesetting_task = models.TypesetTask.objects.create(
-            assignment=cls.active_production_assignment,
+            assignment=cls.archived_production_assignment,
             typesetter=cls.typesetter,
-            typeset_task="Archive Task",
+            typeset_task="Archived Task",
         )
 
     def test_remove_css_from_html(self):
@@ -87,6 +86,8 @@ class TestLogic(TestCase):
         self.assertNotContains(response, "Archived Task")
 
     def test_archived_article_task_404s(self):
+        self.archived_typesetting_task.accepted = timezone.now()
+        self.archived_typesetting_task.save(update_fields=["accepted"])
         self.client.force_login(self.typesetter)
         response = self.client.get(
             reverse(
@@ -94,20 +95,22 @@ class TestLogic(TestCase):
                 kwargs={"typeset_id": self.archived_typesetting_task.pk},
             )
         )
-        self.assertTrue(
+        self.assertEqual(
             response.status_code,
             404,
         )
 
     def test_active_article_task_200s(self):
+        self.active_typesetting_task.accepted = timezone.now()
+        self.active_typesetting_task.save(update_fields=["accepted"])
         self.client.force_login(self.typesetter)
         response = self.client.get(
             reverse(
                 "do_typeset_task",
-                kwargs={"typeset_id": self.archived_typesetting_task.pk},
+                kwargs={"typeset_id": self.active_typesetting_task.pk},
             )
         )
-        self.assertTrue(
+        self.assertEqual(
             response.status_code,
             200,
         )

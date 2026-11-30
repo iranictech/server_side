@@ -23,9 +23,12 @@ from utils.decorators import GET_language_override
 from utils.shared import language_override_redirect, set_order, clear_cache
 from utils.logger import get_logger
 
+from security.journal_management import journal_management_required
+
 logger = get_logger(__name__)
 
 
+@journal_management_required
 @editor_user_required
 def index(request):
     """
@@ -81,7 +84,11 @@ def index(request):
             request.journal.save()
 
     elif request.POST and "change_xsl" in request.POST:
-        xsl_file = get_object_or_404(core_models.XSLFile, pk=request.POST["change_xsl"])
+        xsl_file = get_object_or_404(
+            core_models.XSLFile,
+            Q(journal=request.journal) | Q(journal__isnull=True),
+            pk=request.POST["change_xsl"],
+        )
         request.journal.xsl = xsl_file
         request.journal.save()
 
@@ -144,6 +151,7 @@ def view_page(request, page_name):
     return render(request, template, context)
 
 
+@journal_management_required
 @editor_user_required
 @GET_language_override
 def page_manage(request, page_id=None):
@@ -197,6 +205,7 @@ def page_manage(request, page_id=None):
     return render(request, template, context)
 
 
+@journal_management_required
 @editor_user_required
 @GET_language_override
 def nav(request, nav_id=None):
@@ -209,7 +218,10 @@ def nav(request, nav_id=None):
     with translation.override(request.override_language):
         nav_to_edit = None
         if nav_id:
-            nav_to_edit = get_object_or_404(models.NavigationItem, pk=nav_id)
+            nav_to_edit = get_object_or_404(
+                models.NavigationItem, pk=nav_id,
+                content_type=request.model_content_type, object_id=request.site_type.pk,
+            )
         form = forms.NavForm(instance=nav_to_edit, request=request)
 
         top_nav_items = models.NavigationItem.objects.filter(
@@ -306,6 +318,7 @@ def nav(request, nav_id=None):
     return render(request, template, context)
 
 
+@journal_management_required
 @editor_user_required
 def submission_items(request):
     """
@@ -343,6 +356,7 @@ def submission_items(request):
     return render(request, template, context)
 
 
+@journal_management_required
 @editor_user_required
 @GET_language_override
 def edit_or_create_submission_item(request, item_id=None):
@@ -383,6 +397,7 @@ def edit_or_create_submission_item(request, item_id=None):
     return render(request, template, context)
 
 
+@journal_management_required
 @require_POST
 @editor_user_required
 def order_submission_items(request):
@@ -395,6 +410,7 @@ def order_submission_items(request):
     return HttpResponse("Ok")
 
 
+@journal_management_required
 @editor_user_required
 def file_list(request):
     media_files = models.MediaFile.objects.filter(
@@ -431,6 +447,7 @@ def file_list(request):
     )
 
 
+@journal_management_required
 @editor_user_required
 @require_POST
 def file_upload(request):

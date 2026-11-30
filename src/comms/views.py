@@ -13,7 +13,10 @@ from security.decorators import editor_user_required, file_user_required, has_re
 from utils.decorators import GET_language_override
 from utils.shared import language_override_redirect
 
+from security.journal_management import can_manage_journal, journal_management_required
 
+
+@journal_management_required
 @editor_user_required
 @GET_language_override
 def manage_news_list(request):
@@ -57,6 +60,7 @@ def manage_news_list(request):
     )
 
 
+@journal_management_required
 @editor_user_required
 @GET_language_override
 def manage_news(request, news_pk=None):
@@ -75,6 +79,8 @@ def manage_news(request, news_pk=None):
             news_item = get_object_or_404(
                 models.NewsItem,
                 pk=news_pk,
+                content_type=request.model_content_type,
+                object_id=request.site_type.pk,
             )
             action = "edit"
         else:
@@ -93,12 +99,16 @@ def manage_news(request, news_pk=None):
         # Handle image deletion
         if "delete_image" in request.POST:
             delete_image_id = request.POST.get("delete_image")
+            if not news_item or not news_item.large_image_file_id:
+                raise Http404
+            if str(news_item.large_image_file_id) != delete_image_id:
+                raise Http404
             file = get_object_or_404(
                 core_models.File,
                 pk=delete_image_id,
             )
 
-            if file.owner == request.user or request.user.is_staff:
+            if file.owner == request.user or request.user.is_staff or can_manage_journal(request):
                 file.delete()
                 messages.success(
                     request,

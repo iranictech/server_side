@@ -1,0 +1,234 @@
+{% extends "admin/core/base.html" %}
+{% load static i18n %}
+
+{% block title %}Main · {{ editorial_role_label }}{% endblock %}
+{% block breadcrumbs %}<li><a href="{% url 'core_dashboard' %}">Submissions</a></li><li>Main</li>{% endblock %}
+{% block title-section %}{% if task_role %}{{ workspace_label }}{% else %}Editorial workspace{% endif %}{% endblock %}
+{% block title-sub %}{% if can_oversee %}Manage your assignments and monitor the journal's editorial workflow.{% elif task_role %}Manage your {{ workspace_label|lower }} in {{ request.journal.name }}.{% else %}Manage your assigned manuscripts and editorial tasks.{% endif %}{% endblock %}
+
+{% block css %}
+{{ block.super }}
+<style>
+/* Workspace component styles. Shared admin chrome is styled in base.html. */
+.gold-main{--ink:#243e60;--muted:#687583;--line:#c4cdd8;--nav:#29466f;--primary:#315b8b;--blue-soft:#d7e6f5;color:var(--ink);font:13px/1.45 Arial,sans-serif;max-width:1580px;width:100%;margin:0 auto 24px}
+.gold-main *{box-sizing:border-box}
+.gold-main a{color:#244f7e;text-decoration:none}
+.gold-main a:hover{text-decoration:underline}
+.gold-main a:focus-visible,.gold-main button:focus-visible,.gold-main summary:focus-visible,.gold-main input:focus-visible,.gold-main select:focus-visible{outline:2px solid #6395c7;outline-offset:2px}
+.gold-main h2,.gold-main h3,.gold-main p{font-family:Arial,sans-serif;margin:0}
+.gold-main .headline-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.gold-main .outline-button,.gold-main .primary-button{display:inline-flex;align-items:center;font-weight:600;font-size:11px;min-height:32px;border-radius:2px;padding:7px 12px;line-height:1.3;border:1px solid #b6c2cf;background:#fff;color:#315b8b;cursor:pointer}
+.gold-main .primary-button{background:#29466f;color:#fff;border-color:#29466f}
+.gold-main .queue-controls{display:flex;align-items:center;justify-content:space-between;background:#f0f3f6;border:1px solid var(--line);padding:7px 9px;margin-bottom:0;font-size:11px}
+.gold-main .control-label{color:#263d59;font-weight:700}
+.gold-main .control-links{display:flex;gap:12px}
+.gold-main .control-links button{background:none;border:0;color:#315b8b;font-size:11px;cursor:pointer;padding:0}
+.gold-main .workspace{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;margin:10px 0 24px;align-items:start}
+.gold-main .workspace.single{grid-template-columns:1fr}
+.gold-main .queue-panel{min-width:0;border:1px solid #b9c5d1;background:#fff;padding:0;overflow:hidden}
+.gold-main .queue-panel>summary{list-style:none;color:#fff;background:#557a9f;padding:9px 12px;cursor:pointer;font-size:14px;font-weight:bold;display:flex;justify-content:space-between;align-items:center}
+.gold-main .queue-panel>summary::-webkit-details-marker{display:none}
+.gold-main .queue-panel>summary::after{content:"Expand";font-size:10px;color:#e5edf4;font-weight:normal}
+.gold-main .queue-panel[open]>summary::after{content:"Collapse"}
+.gold-main .queue-description{font-size:11px;color:var(--muted);padding:9px 10px 5px}
+.gold-main .section-label{font-size:10px;letter-spacing:.6px;color:#64768a;text-transform:uppercase;margin:9px 10px 4px;font-weight:bold}
+.gold-main .queue-item{display:grid;grid-template-columns:minmax(0,1fr) 38px;gap:7px;align-items:center;min-height:30px;width:100%;padding:6px 10px;border-bottom:1px solid #e3e8ed;font:13px/1.4 Arial,sans-serif;background:#fff;color:#244f7e}
+.gold-main .queue-item:nth-of-type(even){background:#f2f3f5}
+.gold-main .queue-item:hover,.gold-main .queue-item.selected{background:#d7e6f5;text-decoration:none}
+.gold-main .queue-item.selected{box-shadow:inset 3px 0 #315b8b;font-weight:bold}
+.gold-main .quantity{color:#234d7d;text-align:right;font-weight:bold;font-variant-numeric:tabular-nums}
+.gold-main .queue-item.zero .quantity{color:#89919b}
+.gold-main .queue-item.warn .quantity{color:#a0352b}
+.gold-main .workflow-charts{display:grid;grid-template-columns:126px minmax(0,1fr);gap:12px;align-items:start;padding:12px 10px 13px;min-height:180px}
+.gold-main .distribution{display:flex;align-items:center;flex-direction:column;gap:7px;min-width:0}
+.gold-main .chart-caption{font-size:10px;color:#5b697a;font-weight:bold;margin-bottom:2px}
+.gold-main .workflow-donut{position:relative;width:106px;height:106px;border-radius:50%;display:grid;place-items:center;margin:0 auto}
+.gold-main .donut-center{width:75px;height:75px;background:#fff;border-radius:50%;display:flex;flex-direction:column;justify-content:center;align-items:center;line-height:1.35}
+.gold-main .donut-center strong{font-size:23px;color:#2f4c6e;font-weight:normal;font-variant-numeric:tabular-nums}
+.gold-main .donut-center span{font-size:9px;color:#627082;text-align:center}
+.gold-main .workflow-bars{min-width:0}
+.gold-main .stage-bar{display:grid;grid-template-columns:minmax(65px,.9fr) minmax(30px,1fr) 28px;align-items:center;gap:7px;padding:5px;width:100%;min-height:26px;border-bottom:1px solid #eef0f2;font-size:11px}
+.gold-main .stage-bar:hover,.gold-main .stage-bar.selected{background:#e4edf8;text-decoration:none}
+.gold-main .stage-bar.selected{box-shadow:inset 2px 0 #315b8b;font-weight:bold}
+.gold-main .bar-label{overflow-wrap:anywhere}
+.gold-main .bar-track{height:8px;background:#eef0f3;display:block;width:100%;overflow:hidden}
+.gold-main .bar-fill{height:100%;display:block}
+.gold-main .bar-value{text-align:right;font-weight:bold;font-variant-numeric:tabular-nums}
+.gold-main .table-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:8px}
+.gold-main .table-head h2{font-size:17px;font-weight:bold;color:#263d59}
+.gold-main .table-head p{font-size:11px;color:var(--muted);margin-top:3px}
+.gold-main .result-count{color:#386299;font-size:11px;white-space:nowrap}
+.gold-main .table-tools{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;border:1px solid var(--line);border-bottom:0;background:#f0f3f6;padding:7px 8px;margin:0}
+.gold-main .filter-left,.gold-main .filter-right{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.gold-main .table-search{display:flex;gap:5px;align-items:center;margin:0}
+.gold-main input[type="search"],.gold-main select{width:auto;height:30px;margin:0;font:11px Arial,sans-serif;padding:4px 6px;border:1px solid #b6c2cf;border-radius:1px;background:#fff;box-shadow:none}
+.gold-main input[type="search"]{max-width:220px;width:200px}
+.gold-main .filter-pill{border:1px solid #c5cfd9;background:#fff;padding:4px 7px;font-size:11px}
+.gold-main .table-scroll{overflow-x:auto}
+.gold-main .articles-table{width:100%;font:13px/1.5 Arial,sans-serif;min-width:690px;border-collapse:collapse;margin:0;border:1px solid #b9c5d1}
+.gold-main .articles-table thead,.gold-main .articles-table tbody{border:0;background:transparent}
+.gold-main .articles-table th{background:#557a9f;color:white;font:700 12px Arial,sans-serif;text-transform:none;letter-spacing:0;padding:8px;text-align:left;border:1px solid #a4b8cd}
+.gold-main .articles-table th a{color:white}
+.gold-main .articles-table td{padding:9px 8px;vertical-align:top;border:1px solid #c6cfd8;background:#fff;color:#273951;overflow-wrap:anywhere}
+.gold-main .articles-table tbody tr:nth-child(even) td{background:#e8edf3}
+.gold-main .articles-table tbody tr:hover td{background:#dbe8f7}
+.gold-main .articles-table .empty{text-align:center;color:var(--muted);padding:28px}
+.gold-main .doc-title{color:#172e4d;min-width:175px}
+.gold-main .doc-id,.gold-main .date{white-space:nowrap}
+.gold-main .action{text-decoration:underline;white-space:nowrap;color:#184f92}
+.gold-main .main-stage-status{font:inherit;color:#315b87}
+.gold-main .table-foot{display:flex;justify-content:space-between;gap:10px;align-items:center;border:1px solid var(--line);border-top:0;background:#f0f3f6;padding:7px 8px;color:#52657a;font-size:11px}
+.gold-main .paging{display:flex;align-items:center;gap:10px}
+.gold-main .paging a{padding:3px 7px;background:white;border:1px solid var(--line)}
+.gold-main .paging .disabled{color:#a1a8b1}
+.gold-main .subnote{font-size:10px;color:#687583;padding:6px 10px}
+.gold-main .chart-view-all{font-size:10px;text-decoration:underline}
+.gold-main .main-detail-link{font:inherit;color:#172e4d;text-align:left;background:none;border:0;padding:0;cursor:pointer}
+.gold-main .main-detail-link:hover{text-decoration:underline}
+.gold-main dialog{border:1px solid #b9c5d1;border-left:3px solid #29466f;padding:22px;max-width:min(460px,96vw);width:460px;margin:0 0 0 auto;position:fixed;inset:0;height:100%;max-height:100vh;background:#fff;color:#243e60;overflow:auto}
+.gold-main dialog::backdrop{background:rgba(20,35,63,.32)}
+.gold-main .detail-head{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:20px}
+.gold-main dialog h2{font-size:19px;margin:12px 0}
+.gold-main dialog dl{margin:20px 0;font-size:12px}
+.gold-main dialog dt{color:#687583;margin-top:12px}
+.gold-main dialog dd{margin:0}
+.gold-main dialog [hidden]{display:none!important}
+@media(max-width:900px){.gold-main .workspace{grid-template-columns:1fr}.gold-main .headline-actions{justify-content:flex-start}.gold-main .table-head,.gold-main .table-foot{flex-wrap:wrap}}
+@media(max-width:430px){.gold-main .workflow-charts{grid-template-columns:95px minmax(0,1fr);gap:6px;padding:8px}.gold-main .workflow-donut{width:80px;height:80px}.gold-main .donut-center{width:58px;height:58px}.gold-main .donut-center strong{font-size:17px}.gold-main .table-search input{width:150px}}
+</style>
+{% endblock %}
+
+{% block title-actions %}
+  <div class="gold-heading-actions">
+    {% if show_submit and not journal_settings.general.disable_journal_submission %}<a class="primary-button" href="{% url 'submission_start' %}">Submit manuscript</a>{% endif %}
+    {% if show_kanban %}<a class="outline-button" href="{% url 'kanban' %}">Kanban view</a>{% endif %}
+    {% if show_search %}<a class="primary-button" href="{% url 'core_active_submissions' %}">Search all submissions</a>{% endif %}
+  </div>
+{% endblock %}
+
+{% block body %}
+<section class="gold-main" aria-label="Main workspace">
+  <div class="queue-controls"><span class="control-label">{{ editorial_role_label }}</span><div class="control-links"><button type="button" data-expand="true">Expand all</button><button type="button" data-expand="false">Collapse all</button></div></div>
+  <section class="workspace{% if not can_oversee %} single{% endif %}" aria-label="Work queues">
+    <details class="queue-panel" id="main-assignments" open>
+      <summary>{{ workspace_label }}</summary>
+      <p class="queue-description">Your assigned manuscripts and tasks</p>
+      {% for queue in personal_queues %}
+        {% include "admin/core/main_workspace_queue.html" %}
+      {% endfor %}
+      {% if personal_attention %}
+        <h3 class="section-label">Needs attention</h3>
+        {% for queue in personal_attention %}{% include "admin/core/main_workspace_queue.html" %}{% endfor %}
+      {% endif %}
+    </details>
+    {% if can_oversee %}
+    <details class="queue-panel" id="main-workflow" open>
+      <summary>Journal Workflow</summary>
+      <p class="queue-description">Manuscripts in the configured journal workflow</p>
+      <div class="workflow-charts">
+        <div class="distribution">
+          <span class="chart-caption">Stage distribution</span>
+          <div class="workflow-donut" style="background:{{ workflow_gradient }}" role="img" aria-label="{% if workflow_overlap %}Workflow stages overlap; see bar counts{% else %}{{ workflow_total }} manuscripts in the listed stages{% endif %}">
+            <div class="donut-center"><strong>{{ workflow_total|default_if_none:"—" }}</strong><span>Manuscripts</span></div>
+          </div>
+          {% if workflow_all_url %}<a class="chart-view-all" href="{{ workflow_all_url }}">View all stages</a>{% endif %}
+        </div>
+        <div class="workflow-bars">
+          <div class="chart-caption">Current journal stages</div>
+          {% for bar in workflow_bars %}
+          <a class="stage-bar{% if bar.queue.selected %} selected{% endif %}" href="{{ bar.queue.url }}"{% if bar.queue.selected %} aria-current="true"{% endif %}>
+            <span class="bar-label">{{ bar.queue.label }}</span><span class="bar-track" aria-hidden="true"><span class="bar-fill" style="width:{{ bar.width }}%;background:{{ bar.color }}"></span></span><span class="bar-value">{{ bar.queue.count }}</span>
+          </a>
+          {% endfor %}
+        </div>
+      </div>
+      {% if workflow_overlap %}<p class="subnote">Configured stages overlap. The total counts distinct manuscripts; the bar counts may overlap.</p>{% endif %}
+      {% if journal_attention %}<h3 class="section-label">Needs attention</h3>{% for queue in journal_attention %}{% include "admin/core/main_workspace_queue.html" %}{% endfor %}{% endif %}
+    </details>
+    {% endif %}
+  </section>
+  <section class="table-section" id="main-articles" aria-label="Manuscripts">
+    <div class="table-head">
+      <div><h2>{{ selected_queue.label }}</h2><p>{{ selected_queue.description }}</p></div>
+      <div class="headline-actions">
+        <span class="result-count">{{ page_obj.paginator.count }} manuscript{{ page_obj.paginator.count|pluralize }}</span>
+        {% if selected_queue.tools_url %}<a class="outline-button" href="{{ selected_queue.tools_url }}">{% if task_role %}View Requests{% else %}Workflow tools{% endif %}</a>{% endif %}
+      </div>
+    </div>
+    <form class="table-tools" method="get" action="{% url 'core_dashboard' %}#main-articles">
+      {% for key,value in query_params %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+      <input type="hidden" name="sort" value="{{ sort_key }}"><input type="hidden" name="direction" value="{{ sort_direction }}">
+      <div class="filter-left">
+        <label class="table-search"><input type="search" name="q" aria-label="Search this list by title or manuscript ID" placeholder="Search this list…" value="{{ search_query }}" maxlength="100"></label>
+        <span class="filter-pill">{{ selected_queue.label }}</span>
+        {% if search_query %}<a href="{{ clear_search_url }}#main-articles">Clear</a>{% endif %}
+      </div>
+      <div class="filter-right"><label for="main-page-size">Rows</label><select id="main-page-size" name="size"><option value="5"{% if page_size == 5 %} selected{% endif %}>5</option><option value="10"{% if page_size == 10 %} selected{% endif %}>10</option><option value="25"{% if page_size == 25 %} selected{% endif %}>25</option></select><button type="submit" class="outline-button">Apply</button></div>
+    </form>
+    <div class="table-scroll">
+      <table class="articles-table">
+        <thead><tr><th scope="col">Action</th>
+          {% for column in columns %}
+          {% if column.key == "stage" and show_author %}<th scope="col">Author</th>{% endif %}
+          <th scope="col"{% if column.selected %} aria-sort="{% if column.direction == 'asc' %}ascending{% else %}descending{% endif %}"{% endif %}><a href="{{ column.url }}#main-articles">{{ column.label }}{% if column.selected %} {% if column.direction == "asc" %}↑{% else %}↓{% endif %}{% endif %}</a></th>
+          {% endfor %}
+        </tr></thead>
+        <tbody>
+        {% for row in article_rows %}
+          <tr>
+            <td>{% if row.action_url %}<a class="action" href="{{ row.action_url }}">{{ row.action_label }}</a>{% else %}—{% endif %}</td>
+            <td class="doc-id">{{ row.article.pk }}</td>
+            <td class="doc-title"><button type="button" class="main-detail-link" data-detail data-id="{{ row.article.pk }}" data-title="{{ row.article.safe_title|striptags|default:'Untitled manuscript'|force_escape }}" data-stage="{{ row.article.get_stage_display }}" data-author="{{ row.author }}" data-date="{{ row.article.last_modified|date:'Y-m-d' }}" data-open="{{ row.action_url|default:'' }}" data-action="{{ row.action_label }}">{{ row.article.safe_title|striptags|default:"Untitled manuscript"|force_escape }}</button></td>
+            {% if show_author %}<td>{{ row.author|default:"—" }}</td>{% endif %}
+            <td><span class="main-stage-status">{{ row.article.get_stage_display }}</span></td>
+            <td class="date">{{ row.article.last_modified|date:"Y-m-d"|default:"—" }}</td>
+          </tr>
+        {% empty %}<tr><td colspan="{% if show_author %}6{% else %}5{% endif %}" class="empty">No manuscripts in this queue.</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="table-foot"><span>{% if page_obj.paginator.count %}Showing {{ page_obj.start_index }}–{{ page_obj.end_index }} of {{ page_obj.paginator.count }}{% else %}0 manuscripts{% endif %}</span><nav class="paging" aria-label="Manuscript pages">{% if previous_page_url %}<a href="{{ previous_page_url }}#main-articles">Previous</a>{% else %}<span class="disabled">Previous</span>{% endif %}<span>Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>{% if next_page_url %}<a href="{{ next_page_url }}#main-articles">Next</a>{% else %}<span class="disabled">Next</span>{% endif %}</nav></div>
+  </section>
+  {% for element in additional_plugin_elements %}
+    {% if element.settings.dashboard_template %}
+      <section aria-label="Additional workflow tools" class="row expanded">{% include element.settings.dashboard_template %}</section>
+    {% endif %}
+  {% endfor %}
+  <dialog id="main-detail" aria-label="Manuscript workspace">
+    <div class="detail-head"><strong>Manuscript workspace</strong><form method="dialog"><button class="outline-button" type="submit">Close</button></form></div>
+    <div data-field="id"></div><h2 data-field="title"></h2>
+    <dl><dt>Current stage</dt><dd data-field="stage"></dd><dt>Author</dt><dd data-field="author"></dd><dt>Last updated</dt><dd data-field="date"></dd><dt>Active role</dt><dd>{{ editorial_role_label }}</dd></dl>
+    <a class="primary-button" data-field="open" hidden>Open</a>
+  </dialog>
+</section>
+{% endblock %}
+{% block js %}{{ block.super }}
+<script>
+(function () {
+  var main = document.querySelector('.gold-main');
+  if (!main) return;
+  var dialog = main.querySelector('#main-detail');
+  main.querySelectorAll('[data-detail]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      ['id','title','stage','author','date'].forEach(function (field) {
+        dialog.querySelector('[data-field="' + field + '"]').textContent = button.dataset[field] || '—';
+      });
+      var link = dialog.querySelector('[data-field="open"]');
+      link.hidden = !button.dataset.open;
+      if (button.dataset.open) {
+        link.href = button.dataset.open;
+        link.textContent = button.dataset.action || 'Open';
+      } else link.removeAttribute('href');
+      dialog.showModal();
+    });
+  });
+  main.querySelectorAll('[data-expand]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      main.querySelectorAll('details.queue-panel').forEach(function (panel) {
+        panel.open = button.dataset.expand === 'true';
+      });
+    });
+  });
+})();
+</script>
+{% endblock %}

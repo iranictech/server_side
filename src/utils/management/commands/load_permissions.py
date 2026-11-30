@@ -12,7 +12,7 @@ class Command(BaseCommand):
     edit that setting. Here is an example:
 
     "editable_by": [
-        "editor", "journal-manager"
+        "editor-in-chief", "journal-manager"
     ]
 
     When loaded by the load_default_settings command and no editable_by attribute is

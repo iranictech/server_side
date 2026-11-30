@@ -127,7 +127,8 @@ def senior_editor_user_required(func):
 
     @base_check_required
     def wrapper(request, *args, **kwargs):
-        if request.user.has_senior_editor_role(request) or request.user.is_staff:
+        if (request.user.has_senior_editor_role(request) or request.user.is_staff
+                or request.user.has_active_manager_authority(request)):
             return func(request, *args, **kwargs)
 
         else:
@@ -148,7 +149,7 @@ def editor_or_manager(func):
 
         if request.journal and (
             request.user.has_senior_editor_role(request)
-            or request.user.is_journal_manager(request.journal)
+            or request.user.has_active_manager_authority(request)
         ):
             return func(request, *args, **kwargs)
 
@@ -254,7 +255,7 @@ def user_can_edit_setting(func):
         if not setting_group_name or not setting_name:
             deny_access(request)
 
-        if request.user.is_staff or request.user.is_journal_manager(request.journal):
+        if request.user.is_staff or request.user.has_active_manager_authority(request):
             return func(request, *args, **kwargs)
 
         setting = setting_handler.get_setting(
@@ -279,9 +280,8 @@ def editor_or_journal_manager_required(func):
 
     @base_check_required
     def wrapper(request, *args, **kwargs):
-        if request.user.has_senior_editor_role(request) or request.user.is_journal_manager(
-            request.journal
-        ):
+        if (request.user.is_staff or request.user.has_senior_editor_role(request)
+                or request.user.has_active_manager_authority(request)):
             return func(request, *args, **kwargs)
         deny_access(request)
 
@@ -307,12 +307,14 @@ def editor_user_required(func):
         if (
             request.user.has_senior_editor_role(request)
             or request.user.is_staff
-            or request.user.is_journal_manager(request.journal)
+            or request.user.has_active_manager_authority(request)
         ):
             return func(request, *args, **kwargs)
 
         elif request.user.is_section_editor(request) and article_id:
-            article = get_object_or_404(models.Article, pk=article_id)
+            article = get_object_or_404(
+                models.Article, pk=article_id, journal=request.journal
+            )
             if request.user in article.section_editors():
                 return func(request, *args, **kwargs)
             else:
@@ -578,6 +580,12 @@ def reviewer_user_for_assignment_required(func):
 
         access_code = reviewer_logic.get_access_code(request)
         assignment_id = kwargs["assignment_id"]
+        journal = getattr(request, "journal", None)
+        if journal is None:
+            deny_access(request)
+        assignments = review_models.ReviewAssignment.objects.filter(
+            article__journal=journal
+        )
 
         if not access_code:
             check = base_check(request, login_redirect=True)
@@ -588,7 +596,7 @@ def reviewer_user_for_assignment_required(func):
 
         if access_code is not None:
             try:
-                assignment = review_models.ReviewAssignment.objects.get(
+                assignment = assignments.get(
                     pk=assignment_id, access_code=access_code
                 )
 
@@ -608,7 +616,7 @@ def reviewer_user_for_assignment_required(func):
 
         try:
             if request.user.is_staff:
-                assignment = review_models.ReviewAssignment.objects.get(
+                assignment = assignments.get(
                     pk=assignment_id
                 )
 
@@ -617,7 +625,7 @@ def reviewer_user_for_assignment_required(func):
                 else:
                     deny_access(request)
 
-            assignment = review_models.ReviewAssignment.objects.get(
+            assignment = assignments.get(
                 pk=assignment_id, reviewer=request.user
             )
 

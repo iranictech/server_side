@@ -1,5 +1,5 @@
 {% extends "admin/core/base.html" %}
-{% load static roles i18n securitytags %}
+{% load static roles i18n securitytags gold_operation_tags %}
 
 {% block title %}Unassigned {{ article.title }}{% endblock %}
 {% block title-section %}Unassigned{% endblock %}
@@ -14,6 +14,9 @@
 {% block body %}
     {% user_has_role request 'editor' as is_editor %}
     {% can_see_pii_tag article as can_see_pii %}
+    {% gold_can_editor_action article "assign_editor" as may_assign_editor %}
+    {% gold_can_editor_action article "remove_editor" as may_remove_editor %}
+    {% gold_can_editor_action article "notify_editor" as may_notify_editor %}
     <div class="large-7 columns">
         <div class="box">
             <div class="title-area">
@@ -186,7 +189,7 @@
     </div>
 
     <div class="large-5 columns">
-        {% if is_editor or request.user in section_editors and request.user not in editors %}
+        {% if is_editor or may_assign_editor or may_remove_editor or may_notify_editor or request.user in section_editors and request.user not in editors %}
         <div class="box">
             <div class="title-area">
                 <h2>Editors</h2>
@@ -203,8 +206,9 @@
                         <tr>
                             <td>{{ assignment.editor.full_name }}</td>
                             <td>{{ assignment.editor.email }}</td>
-                            <td>{{ assignment.editor_type|capfirst }}</td>
-                            <td><a href="{% url 'review_unassign_editor' article.id assignment.editor.id %}">Remove</a>
+                            <td>{{ assignment.editor_role_label }}</td>
+                            <td>{% if may_remove_editor %}<a href="{% url 'review_unassign_editor' article.id assignment.editor.id %}">Remove</a>{% endif %}
+                            {% if may_notify_editor and not assignment.assignment.notified %}<a href="{% url 'review_assignment_notification' article.id assignment.editor.id %}">Notify</a>{% endif %}
                             </td>
                         </tr>
                         {% empty %}
@@ -216,6 +220,7 @@
             </div>
         </div>
 
+        {% if may_assign_editor %}
         <div class="box">
             <div class="title-area">
                 <h2>Add Editors</h2>
@@ -235,9 +240,11 @@
                         <tr>
                             <td>{{ account_role.user.full_name }}</td>
                             <td>{{ account_role.user.email }}</td>
-                            <td>Editor</td>
+                            <td>Editor-in-Chief</td>
                             <td>
-                                <a href="{% url 'review_assign_editor' article.pk account_role.user.id 'editor' %}?return={% url 'review_unassigned_article' article.pk %}">Add</a>
+                                <form method="post" action="{% url 'review_assign_editor' article.pk account_role.user.id 'editor-in-chief' %}?return={% url 'review_unassigned_article' article.pk %}">
+                                    {% csrf_token %}<button type="submit" class="button tiny">Add</button>
+                                </form>
                             </td>
                         </tr>
                     {% endfor %}
@@ -247,7 +254,9 @@
                             <td>{{ account_role.user.email }}</td>
                             <td>Section Editor</td>
                             <td>
-                                <a href="{% url 'review_assign_editor' article.pk account_role.user.id 'section-editor' %}?return={% url 'review_unassigned_article' article.pk %}">Add</a>
+                                <form method="post" action="{% url 'review_assign_editor' article.pk account_role.user.id 'section-editor' %}?return={% url 'review_unassigned_article' article.pk %}">
+                                    {% csrf_token %}<button type="submit" class="button tiny">Add</button>
+                                </form>
                             </td>
                         </tr>
                     {% endfor %}
@@ -263,6 +272,7 @@
                 </table>
             </div>
         </div>
+        {% endif %}
         {% endif %}
         <div class="box">
             <div class="title-area">

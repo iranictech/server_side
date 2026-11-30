@@ -1,4 +1,5 @@
 from rest_framework import serializers
+from rest_framework.exceptions import PermissionDenied
 
 from core import models as core_models
 from journal import models as journal_models
@@ -196,16 +197,13 @@ class AccountRoleSerializer(serializers.ModelSerializer):
 
     def validate(self, data):
         request = self.context.get("request", None)
-        role = data.get("role")
+        role = data.get("role", getattr(self.instance, "role", None))
 
-        excluded_roles = ["reader"]
+        # This is an authorization failure, not invalid submitted data.
+        if role.slug == "journal-manager" and (not request or not request.user.is_staff):
+            raise PermissionDenied("Only system Staff may assign or remove Journal Manager.")
 
-        # if the current user is not staff add the journal-manager role to
-        # the list of excluded roles.
-        if not request or not request.user.is_staff:
-            excluded_roles.append("journal-manager")
-
-        if role.slug in excluded_roles:
+        if role.slug == "reader":
             raise serializers.ValidationError(
                 {"error": "You cannot add a user to that role via the API."}
             )

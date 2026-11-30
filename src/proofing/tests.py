@@ -13,10 +13,10 @@ class TestLogic(TestCase):
         cls.press = helpers.create_press()
         cls.journal_one, cls.journal_two = helpers.create_journals()
         cls.editor = helpers.create_user(
-            "typesetter@janeway.systems",
-            roles=["editor"],
+            "editor@janeway.systems",
+            roles=["editor-in-chief"],
             journal=cls.journal_one,
-            atrrs={"is_active": True},
+            is_active=True,
         )
         cls.proofreader = helpers.create_user(
             "proofreader@janeway.systems",
@@ -84,7 +84,7 @@ class TestLogic(TestCase):
         cls.archived_correction = models.TypesetterProofingTask.objects.create(
             proofing_task=cls.archived_proofing_task,
             typesetter=cls.typesetter,
-            task="Active Correction",
+            task="Archived Correction",
         )
 
     def test_archive_stage_hides_task(self):
@@ -100,10 +100,10 @@ class TestLogic(TestCase):
         self.client.force_login(self.proofreader)
         response = self.client.get(
             reverse(
-                "do_proofing", kwargs={"proofing_task_id": self.active_proofing_task.pk}
+                "do_proofing", kwargs={"proofing_task_id": self.archived_proofing_task.pk}
             )
         )
-        self.assertTrue(
+        self.assertEqual(
             response.status_code,
             404,
         )
@@ -113,10 +113,10 @@ class TestLogic(TestCase):
         response = self.client.get(
             reverse(
                 "do_proofing",
-                kwargs={"proofing_task_id": self.archived_proofing_task.pk},
+                kwargs={"proofing_task_id": self.active_proofing_task.pk},
             )
         )
-        self.assertTrue(
+        self.assertEqual(
             response.status_code,
             200,
         )
@@ -141,7 +141,7 @@ class TestLogic(TestCase):
                 kwargs={"typeset_task_id": self.archived_correction.pk},
             )
         )
-        self.assertTrue(
+        self.assertEqual(
             response.status_code,
             404,
         )
@@ -154,7 +154,7 @@ class TestLogic(TestCase):
                 kwargs={"typeset_task_id": self.active_correction.pk},
             )
         )
-        self.assertTrue(
+        self.assertEqual(
             response.status_code,
             200,
         )

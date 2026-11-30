@@ -27,6 +27,7 @@ from django.db.models import (
 from django.shortcuts import redirect, reverse
 from django.utils import timezone
 from django.db import IntegrityError
+from django.core.exceptions import PermissionDenied
 from django.utils.safestring import mark_safe
 from docx import Document
 
@@ -40,6 +41,9 @@ from review import models
 from review.const import EditorialDecisions as ED
 from events import logic as event_logic
 from submission import models as submission_models
+from reviewer_matching.invitation_policy import enforce_reviewer_invitation_coi
+
+from core.editorial_roles import normalize_assignment_type
 
 
 def get_reviewers(article, candidate_queryset, exclude_pks):
@@ -137,12 +141,12 @@ def get_reviewer_candidates(article, user=None, reviewers_to_exclude=None):
     :param user: The user requesting candidates who would be filtered out
     :param reviewers_to_exclude: queryset of Account objects
     """
-    reviewer_pks_to_exclude = [
-        review.reviewer.pk
-        for review in article.reviewassignment_set.filter(
+    reviewer_pks_to_exclude = list(
+        article.reviewassignment_set.filter(
             review_round=article.current_review_round_object(),
-        )
-    ]
+            reviewer_id__isnull=False,
+        ).values_list("reviewer_id", flat=True)
+    )
     if user:
         reviewer_pks_to_exclude.append(user.pk)
 
@@ -205,6 +209,33 @@ def get_assignment_context(request, article, editor, assignment):
     }
 
     return email_context
+
+
+def assignment_email_form(request, article, editor, assignment, *args):
+    """Display the actual assignment role without rewriting stored email templates."""
+    from core.forms import SettingEmailForm
+
+    form = SettingEmailForm(
+        *args,
+        setting_name="editor_assignment",
+        email_context=get_assignment_context(request, article, editor, assignment),
+        request=request,
+    )
+    if not form.is_bound:
+        # Existing installations have the old default text stored in SettingValue.
+        # Only normalize its two exact phrases on the initial form. Customized
+        # templates otherwise remain unchanged, and submitted text is untouched.
+        body = form.fields["body"].initial
+        role = assignment.editor_role_label
+        if isinstance(body, str):
+            form.fields["body"].initial = body.replace(
+                "You have been assigned as an editor to ",
+                f"You have been assigned the role of {role} for ",
+            ).replace(
+                "If you are unable to be the editor for this article",
+                f"If you are unable to serve as {role} for this article",
+            )
+    return form
 
 
 def get_review_url(request, review_assignment):
@@ -648,6 +679,12 @@ def quick_assign(request, article, reviewer_user=None):
         errors.append("This user is not a reviewer for this journal.")
 
     if not errors:
+        try:
+            enforce_reviewer_invitation_coi(article, user)
+        except PermissionDenied as exc:
+            errors.append(str(exc))
+
+    if not errors:
         new_assignment = models.ReviewAssignment.objects.create(
             article=article,
             reviewer=user,
@@ -810,6 +847,13 @@ def send_review_reminder(request, form, review_assignment, reminder_type):
     """
     Sends a reminder email to a reviewer
     """
+    # A request-type reminder can resend an invitation without passing
+    # through notify_reviewer or a reviewer-requested event.
+    if reminder_type == "request":
+        enforce_reviewer_invitation_coi(
+            review_assignment.article, review_assignment.reviewer
+        )
+
     desc = "{sender} sent review reminder of type {type} to {to}".format(
         sender=request.user.full_name(),
         type=reminder_type,
@@ -839,35 +883,21 @@ def assign_editor(
     skip=True,
     automate_email=False,
 ):
-    from core.forms import SettingEmailForm
-
+    assignment_type = normalize_assignment_type(assignment_type)
+    # The DB's uniqueness is (article, editor), not (article, editor, type).
+    # Keep the existing assignment and history if a dual-role user is selected.
     assignment, created = models.EditorAssignment.objects.get_or_create(
         article=article,
         editor=editor,
-        editor_type=assignment_type,
+        defaults={"editor_type": assignment_type},
     )
     if request and created and automate_email:
-        email_context = get_assignment_context(
-            request,
-            article,
-            editor,
-            assignment,
-        )
-        form = SettingEmailForm(
-            setting_name="editor_assignment",
-            email_context=email_context,
-            request=request,
-        )
+        form = assignment_email_form(request, article, editor, assignment)
         post_data = {
             "subject": form.fields["subject"].initial,
             "body": form.fields["body"].initial,
         }
-        form = SettingEmailForm(
-            post_data,
-            setting_name="editor_assignment",
-            email_context=email_context,
-            request=request,
-        )
+        form = assignment_email_form(request, article, editor, assignment, post_data)
 
         if form.is_valid():
             kwargs = {
@@ -894,6 +924,11 @@ def process_reviewer_csv(path, request, article, form):
     """
     Iterates through a CSV c
     """
+    # This pathway creates accounts and sends invitations during import.
+    # Disable it until each row can be approved before any side effects.
+    if getattr(settings, "REVIEWER_MATCHING_ENFORCE_COI_ON_INVITE", False):
+        return [], "Bulk CSV assignment is disabled under strict COI review."
+
     try:
         csv_file = open(path, "r", encoding="utf-8-sig")
         reader = csv.DictReader(csv_file)

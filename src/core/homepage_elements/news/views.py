@@ -6,7 +6,10 @@ from utils import setting_handler, models
 from security.decorators import editor_user_required
 from core.homepage_elements.news import forms
 
+from security.journal_management import journal_management_required
 
+
+@journal_management_required
 @editor_user_required
 def news_config(request):
     form = forms.NewsForm(journal=request.journal)

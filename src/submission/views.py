@@ -11,16 +11,19 @@ from django.contrib.admin.views.decorators import staff_member_required
 from django.contrib.auth.decorators import login_required
 from django.urls import reverse
 from django.db.models import Q
-from django.http import HttpResponse, Http404
+from django.db import transaction
+from django.http import HttpResponse, Http404, HttpResponseBadRequest
 from django.shortcuts import render, redirect, get_object_or_404
 from django.utils import timezone, translation
 from django.utils.decorators import method_decorator
 from django.utils.translation import gettext_lazy as _
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_POST, require_http_methods
 
 from core import files, models as core_models
+from core import gold_workflow_operations
+from core import gold_operation_permissions as operation_permissions
 from core.logic import create_organization_name, reverse_with_next
 from core.views import GenericFacetedListView
 from core.forms import (
@@ -36,7 +39,7 @@ from security.decorators import (
     editor_user_required_and_can_see_pii,
     submission_authorised,
     article_is_not_submitted,
-    role_can_access,
+    base_check_required,
     user_can_edit_author,
     user_can_edit_article,
 )
@@ -810,7 +813,7 @@ def submit_review(request, article_id):
 
 
 @GET_language_override
-@production_user_or_editor_required
+@gold_workflow_operations.metadata_access(production_user_or_editor_required)
 def edit_metadata(request, article_id):
     """
     Allows the Editors and Production Managers to edit an Article's metadata/
@@ -1102,98 +1105,90 @@ def fields(request, field_id=None):
     return render(request, template, context)
 
 
-@role_can_access("licenses")
+def _scoped_licenses(request):
+    if request.journal:
+        return models.Licence.objects.filter(journal=request.journal)
+    return models.Licence.objects.filter(journal__isnull=True, press=request.press)
+
+
+@base_check_required
+@require_http_methods(["GET", "POST"])
 def licenses(request, license_pk=None):
-    """
-    Allows an editor to create, edit and delete license objects.
-    :param request: HttpRequest object
-    :param license_pk: License object PK, optional
-    :return: HttResponse or HttpRedirect
-    """
-    license_obj = None
-    licenses = models.Licence.objects.filter(journal=request.journal)
-
-    if license_pk and request.journal:
-        license_obj = get_object_or_404(
-            models.Licence, journal=request.journal, pk=license_pk
+    """Read, create, edit, or reorder licences under independent operation checks."""
+    operation_permissions.require_operation(request, "licenses.view")
+    licenses = _scoped_licenses(request)
+    access = operation_permissions.flags(request, "licenses")
+    if license_pk is not None:
+        operation_permissions.require_operation(request, "licenses.edit")
+    license_obj = get_object_or_404(licenses, pk=license_pk) if license_pk else None
+    allow_form = access["edit"] if license_obj else access["create"]
+    form = forms.LicenseForm(instance=license_obj) if allow_form else None
+    if request.method == "POST":
+        save = "save" in request.POST
+        reorder = "order[]" in request.POST
+        if save == reorder:
+            return HttpResponseBadRequest("Invalid licence operation.")
+        if reorder:
+            operation_permissions.require_operation(request, "licenses.reorder")
+            if license_pk:
+                return HttpResponseBadRequest("Invalid licence order request.")
+            return operation_permissions.reorder_objects(request, licenses, "order[]", "order")
+        operation_permissions.require_operation(
+            request, "licenses.edit" if license_obj else "licenses.create"
         )
-    elif license_pk and request.press:
-        license_obj = get_object_or_404(
-            models.Licence, press=request.press, pk=license_pk
-        )
-
-    form = forms.LicenseForm(instance=license_obj)
-
-    if request.POST and "save" in request.POST:
+        if not access["reorder"] and "order" in request.POST:
+            raise PermissionDenied("Licence reordering is not permitted.")
         form = forms.LicenseForm(request.POST, instance=license_obj)
 
-        if form.is_valid():
-            save_license = form.save(commit=False)
-            if request.journal:
-                save_license.journal = request.journal
-            else:
-                save_license.press = request.press
+    if form is not None and not access["reorder"]:
+        form.fields.pop("order", None)
 
-            save_license.save()
-            messages.add_message(
-                request,
-                messages.INFO,
-                _("License saved."),
-            )
-            return redirect(reverse("submission_licenses"))
-
-    elif "order[]" in request.POST:
-        ids = [int(_id) for _id in request.POST.getlist("order[]")]
-
-        for license in licenses:
-            order = ids.index(license.pk)
-            license.order = order
-            license.save()
-
-        return HttpResponse("Thanks")
-
-    template = "submission/manager/licenses.html"
-    context = {
-        "license": license_obj,
-        "form": form,
-        "licenses": licenses,
-    }
-
-    return render(request, template, context)
-
-
-@role_can_access("licenses")
-def delete_license(request, license_pk):
-    """
-    Presents an interface to delete a license object.
-    :param request: HttpRequest object
-    :param license_pk: int, Licence object pk
-    :return: HttpResponse or HttpRedirect
-    """
-    license_to_delete = get_object_or_404(
-        models.Licence, pk=license_pk, journal=request.journal
-    )
-    license_articles = models.Article.objects.filter(license=license_to_delete)
-
-    if request.POST and "delete" in request.POST:
-        messages.add_message(
-            request,
-            messages.INFO,
-            _("License {license_name} deleted.").format(
-                license_name=license_to_delete.name,
-            ),
-        )
-        license_to_delete.delete()
-
+    if request.method == "POST" and form.is_valid():
+        save_license = form.save(commit=False)
+        if request.journal:
+            save_license.journal = request.journal
+        else:
+            save_license.press = request.press
+        save_license.save()
+        messages.add_message(request, messages.INFO, _("License saved."))
         return redirect(reverse("submission_licenses"))
 
-    template = "submission/manager/delete_license.html"
-    context = {
-        "license": license_to_delete,
-        "license_articles": license_articles,
-    }
+    return render(request, "submission/manager/licenses.html", {
+        "license": license_obj, "form": form, "licenses": licenses,
+        "operation_access": access,
+    })
 
-    return render(request, template, context)
+
+@base_check_required
+@require_http_methods(["GET", "POST"])
+@transaction.atomic
+def delete_license(request, license_pk):
+    """Protect the delete confirmation and POST with the independent Delete grant."""
+    operation_permissions.require_operation(request, "licenses.delete")
+    scoped = _scoped_licenses(request)
+    if request.method == "POST":
+        scoped = scoped.select_for_update()
+    license_to_delete = get_object_or_404(scoped, pk=license_pk)
+    license_articles = models.Article.objects.filter(license=license_to_delete)
+    if request.journal:
+        # A malformed cross-journal reference must never be modified by a journal administrator.
+        if (license_articles.exclude(journal=request.journal).exists() or
+                models.SubmissionConfiguration.objects.filter(
+                    default_license=license_to_delete,
+                ).exclude(journal=request.journal).exists()):
+            return HttpResponseBadRequest("Licence is referenced outside this journal.")
+        license_articles = license_articles.filter(journal=request.journal)
+    if request.method == "POST":
+        if "delete" not in request.POST:
+            return HttpResponseBadRequest("Invalid deletion request.")
+        messages.add_message(request, messages.INFO, _("License {license_name} deleted.").format(
+            license_name=license_to_delete.name,
+        ))
+        license_to_delete.delete()
+        return redirect(reverse("submission_licenses"))
+    return render(request, "submission/manager/delete_license.html", {
+        "license": license_to_delete, "license_articles": license_articles,
+    })
 
 
 @editor_user_required

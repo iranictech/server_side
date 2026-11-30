@@ -9,7 +9,10 @@ from django.contrib import messages
 from security.decorators import editor_user_required
 from core.homepage_elements.journals import forms
 
+from security.journal_management import journal_management_required
 
+
+@journal_management_required
 @editor_user_required
 def featured_journals(request):
     form = forms.FeaturedJournalsForm(instance=request.press)

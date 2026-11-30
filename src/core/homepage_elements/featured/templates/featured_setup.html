@@ -8,7 +8,7 @@
 {% block breadcrumbs %}
     {{ block.super }}
     <li><a href="{% url 'core_manager_index' %}">Manager</a></li>
-    <li><a href="{% url 'home_settings_index' %}">Journal Home Settings</a></li>
+    {% if can_configure_featured %}<li><a href="{% url 'home_settings_index' %}">Journal Home Settings</a></li>{% endif %}
     <li>Featured Articles Manager</li>
 {% endblock %}
 
@@ -23,21 +23,42 @@
                     <ul class="list-group" id="sortable">
                         {% for fa in featured_articles %}
                             <li class="list-group-item" id="article-{{ fa.pk }}">
+                                {% if can_configure_featured %}
                                 <div class="float-right">
                                     <button type="submit" name="delete" value="{{ fa.article.pk }}"
                                             class="tiny alert button"><i class="fa fa-trash"></i></button>
                                 </div>
+                                {% endif %}
                                 <small>
                                     {{ fa.article.safe_title }}<br/>
                                     Added on {{ fa.added }} by {{ fa.added_by.full_name }}<br/>
                                 </small>
+                                {% if can_edit_editor_note %}
+                                <div>
+                                    <label for="editor-note-{{ fa.pk }}">Editor's Note</label>
+                                    <textarea id="editor-note-{{ fa.pk }}"
+                                              name="editor_note_{{ fa.pk }}"
+                                              rows="4" maxlength="5000">{{ fa.editor_note }}</textarea>
+                                    <button type="submit" name="save_note"
+                                            value="{{ fa.pk }}" class="tiny button">Save Note</button>
+                                </div>
+                                {% elif fa.editor_note %}
+                                <p><strong>Editor's Note:</strong> {{ fa.editor_note|truncatewords:30 }}</p>
+                                {% endif %}
                             </li>
                         {% endfor %}
                     </ul>
                 </div>
 
+                {% if can_configure_featured %}
                 <div class="large-6 columns">
                     <h4>Add New Featured Article</h4>
+                    {% if can_edit_editor_note %}
+                    <label for="new-editor-note">Editor's Note (optional)</label>
+                    <textarea id="new-editor-note" name="new_editor_note" rows="3"
+                              maxlength="5000"
+                              placeholder="Note for the article selected below"></textarea>
+                    {% endif %}
                     <table id="featured" class="small">
                         <thead>
                         <tr>
@@ -63,6 +84,7 @@
                         </tbody>
                     </table>
                 </div>
+                {% endif %}
             </form>
         </div>
         </div>
@@ -70,6 +92,7 @@
 {% endblock body %}
 
 {% block js %}
+    {% if can_configure_featured %}
     {% include "elements/datatables.html" with target="#featured" %}
     <script src="{% static "admin/js/csrf.js" %}"></script>
     <script type="text/javascript" src="{% static "common/js/jq-ui.min.js" %}"></script>
@@ -88,6 +111,7 @@
         });
         $("#sortable").disableSelection();
     </script>
+    {% endif %}
 {% endblock js %}
 
 

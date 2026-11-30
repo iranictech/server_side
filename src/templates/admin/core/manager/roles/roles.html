@@ -1,5 +1,5 @@
 {% extends "admin/core/base.html" %}
-{% load static %}
+{% load static gold_role_matrix_tags gold_operation_tags %}
 
 
 {% block title %}{{ journal.general.journal_name }} Roles{% endblock title %}
@@ -18,6 +18,8 @@
         <div class="box">
             <div class="title-area">
                 <h2>User Roles</h2>
+                {% gold_can_manage_operations as role_matrix_available %}
+                {% if role_matrix_available %}<a href="{% url 'core_manager_role_workflow' %}" class="button">Role Permissions</a>{% endif %}
                 <a href="{% url 'core_manager_index' %}" class="button">< Go back</a>
             </div>
             <div class="content">

@@ -1,0 +1,3 @@
+<a class="queue-item{% if queue.selected %} selected{% endif %}{% if not queue.count %} zero{% endif %}{% if queue.key == 'overdue' %} warn{% endif %}" href="{{ queue.url }}"{% if queue.selected %} aria-current="true"{% endif %}>
+  <span>{{ queue.label }}</span><span class="quantity">{{ queue.count }}</span>
+</a>

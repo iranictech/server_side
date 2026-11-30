@@ -14,6 +14,8 @@ from submission import models as submission_models
 from utils.logger import get_logger
 from utils.shared import clear_cache
 
+from core.editorial_roles import can_receive_editor_assignment
+
 logger = get_logger(__name__)
 
 
@@ -298,6 +300,8 @@ def workflow_auto_assign_editors(**kwargs):
 
         assignment_type = "editor"
         for editor in section.editors.all():
+            if not can_receive_editor_assignment(editor, article.journal, assignment_type):
+                continue
             assign_editor(
                 article,
                 editor,
@@ -309,6 +313,8 @@ def workflow_auto_assign_editors(**kwargs):
 
         assignment_type = "section-editor"
         for s_editor in section.section_editors.all():
+            if not can_receive_editor_assignment(s_editor, article.journal, assignment_type):
+                continue
             assign_editor(
                 article,
                 s_editor,

@@ -1,0 +1,179 @@
+{% extends "admin/core/base.html" %}
+{% load i18n %}
+{% block title %}Role Permissions{% endblock %}
+{% block title-section %}Roles{% endblock %}
+{% block title-sub %}Current Roles{% endblock %}
+{% block breadcrumbs %}
+    {{ block.super }}
+    <li><a href="{% url 'core_manager_index' %}">Manager</a></li>
+    <li><a href="{% url 'core_manager_roles' %}">Roles</a></li>
+    <li>Role Permissions</li>
+{% endblock %}
+{% block head %}
+{{ block.super }}
+<style>
+.gold-role-matrix {font: 14px/1.5 system-ui, sans-serif;color:inherit}
+.gold-role-matrix .gold-matrix-head {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.gold-role-matrix .gold-matrix-caption {font-size:13px;opacity:.85;max-width:100ch}
+.gold-role-matrix table {width:100%;margin-top:16px}
+.gold-role-matrix th,.gold-role-matrix td {vertical-align:middle;padding:12px 10px;text-align:left;white-space:nowrap}
+.gold-role-matrix tr.gold-selected {outline:2px solid currentColor;outline-offset:-2px}
+.gold-role-matrix .gold-count {font-variant-numeric:tabular-nums;font-weight:600}
+.gold-role-matrix small {font-size:12px;opacity:.8}
+.gold-role-matrix .gold-groups {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:16px;margin:16px 0}
+.gold-role-matrix fieldset {border:1px solid #dbe0e6;padding:14px;min-width:0;margin:0}
+.gold-role-matrix legend {font-weight:600;font-size:15px}
+.gold-role-matrix label {font-size:14px;display:flex;align-items:center;gap:8px;margin:5px 0}
+.gold-role-matrix label input[type=checkbox] {margin:0;accent-color:#b68b3b}
+.gold-role-matrix .gold-apply {border-top:1px solid #dbe0e6;padding-top:10px;margin-top:12px}
+.gold-role-matrix .gold-detail {scroll-margin-top:90px}
+.gold-role-matrix details {margin:8px 0}
+.gold-role-matrix summary {cursor:pointer}
+.gold-role-matrix .button {margin-bottom:0}
+.gold-role-matrix .gold-row-link {font-weight:600}
+.gold-role-matrix .gold-muted {opacity:.72}
+</style>
+{% endblock %}
+{% block body %}
+<div class="large-12 columns gold-role-matrix">
+    <div class="box">
+        <div class="title-area"><h2>Role Permissions — {{ request.journal.name }}</h2></div>
+        <div class="content">
+            <div class="gold-matrix-head">
+                <h3>Current Roles</h3>
+                <details>
+                    <summary>Create New Role</summary>
+                    <form method="post">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="create_role">
+                        <label for="gold-new-role">Role name</label>
+                        <input id="gold-new-role" name="name" type="text" required maxlength="100">
+                        <button class="button" type="submit">Create Role</button>
+                    </form>
+                </details>
+            </div>
+            <p class="gold-matrix-caption"><strong>ACTIVE POLICY</strong> — counts show the registered, enforced operations, not unrestricted access to a workflow stage. A stage checkbox grants the journal queue; clearing it revokes the registered operations of that stage. Select Configure for detailed operations. Existing native rights are separate. "Native" means the existing workflow access rules still apply; unregistered actions are not configurable yet. Old draft stage grants are not activated.</p>
+            <div style="overflow-x:auto">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th scope="col" rowspan="2">Role Name</th>
+                            <th scope="col" rowspan="2">Permission level</th>
+                            <th scope="col" rowspan="2">Grant scope</th>
+                            {% for stage in stage_labels %}<th scope="col" rowspan="2">{{ stage }}</th>{% endfor %}
+                            <th scope="colgroup" colspan="2">Journal Management</th>
+                            <th scope="col" rowspan="2">Permissions</th>
+                        </tr>
+                        <tr><th scope="col">Sections</th><th scope="col">Licences</th></tr>
+                    </thead>
+                    <tbody>
+                        {% for row in rows %}
+                        <tr{% if row.role.pk == selected_role.pk %} class="gold-selected"{% endif %}>
+                            <th scope="row">{{ row.name }}{% if row.custom %} <small>(Custom)</small>{% endif %}</th>
+                            <td>{{ row.level }}</td>
+                            <td>{% if row.slug == "journal-staff" %}Whole Press{% else %}Current journal{% endif %}</td>
+                            {% for cell in row.stages %}
+                            <td>{% if cell.legacy %}<small>Native{% if cell.count %} + {{ cell.count }}/{{ cell.total }}{% endif %}</small>{% else %}
+                                <input type="checkbox" name="visible_stage" value="{{ cell.group }}" aria-label="{{ row.name }} — {{ cell.group }}: view journal queue" {% if cell.checked %}checked{% endif %} {% if cell.protected %}disabled{% else %}form="gold-stage-{{ row.role.pk }}"{% endif %}>
+                                {% if not cell.protected %}<input type="hidden" name="stage_group" value="{{ cell.group }}" form="gold-stage-{{ row.role.pk }}">{% endif %}
+                                <small class="gold-count">{{ cell.count }}/{{ cell.total }}</small>
+                            {% endif %}</td>
+                            {% endfor %}
+                            {% for cell in row.management %}
+                            <td><span class="gold-count">{{ cell.count }}/{{ cell.total }}</span></td>
+                            {% endfor %}
+                            <td>{% if row.role %}
+                            {% if row.editable_stages %}
+                            <form id="gold-stage-{{ row.role.pk }}" method="post" style="display:inline">
+                                {% csrf_token %}
+                                <input type="hidden" name="action" value="save_stage_visibility">
+                                <input type="hidden" name="role_id" value="{{ row.role.pk }}">
+                                <button class="button tiny secondary" type="submit" data-gold-stage-save>Save queue access</button>
+                            </form>
+                            {% endif %}
+                            <a class="gold-row-link" href="{% url 'core_manager_role_workflow' %}?role_id={{ row.role.pk }}#role-details">{% if row.slug == "journal-manager" or row.slug == "editorial-board-member" %}View{% else %}Configure{% endif %}</a>{% else %}<small>Protected</small>{% endif %}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            <section id="role-details" class="gold-detail" aria-label="Selected role permissions">
+                <h3>{{ selected_role.name }} — Permissions</h3>
+                {% if read_only_role %}<p>This role is protected by the agreed hierarchy.</p>{% endif %}
+                <p class="gold-matrix-caption">The workflow operations below are journal-wide when granted. Individual article and task assignments, other native workflow operations, and author/reviewer duties are separate. No stage grants access to unregistered actions.</p>
+                <form method="post" id="gold-role-save">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="save_role_permissions">
+                    <input type="hidden" name="role_id" value="{{ selected_role.pk }}">
+                    <div class="gold-groups">
+                    {% for group in operation_groups %}
+                    <fieldset data-gold-group>
+                        <legend>{{ group.label }}</legend>
+                        <p><small>{% if group.pending_editor_actions %}Existing editor assignment rules remain until this group is saved.{% elif group.configured %}Saved — enforced{% elif group.legacy %}Native rules — not yet configured{% elif not group.workflow and selected_role.slug == "editor-in-chief" %}Inherited from existing permissions{% else %}Current default — enforced{% endif %}</small></p>
+                        {% for op in group.operations %}
+                        <label><input type="checkbox" name="permissions.{{ group.slug }}" value="{{ op.code }}" {% if op.checked %}checked{% endif %} {% if read_only_role %}disabled{% endif %} data-gold-permission>{{ op.label }}</label>
+                        {% endfor %}
+                        {% if group.workflow %}<small>Queue: submitted manuscripts at this stage. Metadata form includes its existing metadata and add-funding fields. {% if group.editor_actions %}Editor assignment, removal and notification apply to native editorial assignments in this stage. {% endif %}Other review/decision/task/publish actions are not included.</small>{% endif %}
+                        {% if not read_only_role %}
+                        <label class="gold-apply"><input type="checkbox" name="apply_group" value="{{ group.slug }}" data-gold-apply>Save changes in this group</label>
+                        {% endif %}
+                    </fieldset>
+                    {% endfor %}
+                    </div>
+                    {% if not read_only_role %}<p><small>View is required for other operations in the group. Only groups marked for saving are changed. To revoke all registered operations, clear their permissions and mark the group for saving.</small></p><button class="button success" type="submit">Save Permissions</button>{% endif %}
+                </form>
+            </section>
+            {% if selected_role.journal_id %}
+            <hr>
+            <h3>Members of {{ selected_role.name }}</h3>
+            <p>Assign an existing account to this role in this journal.</p>
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="assign_member">
+                <input type="hidden" name="role_id" value="{{ selected_role.pk }}">
+                <label for="gold-account-email">Account email</label><input id="gold-account-email" type="email" name="email" required>
+                <button class="button success" type="submit">Assign Role</button>
+            </form>
+            <table class="table scroll">
+                <thead><tr><th>Account</th><th>Action</th></tr></thead>
+                <tbody>{% for member in custom_members %}
+                    <tr><td>{{ member.user.full_name }} — {{ member.user.email }}</td>
+                    <td><form method="post">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="remove_member">
+                        <input type="hidden" name="role_id" value="{{ selected_role.pk }}">
+                        <input type="hidden" name="membership_id" value="{{ member.pk }}">
+                        <button type="submit" class="button tiny alert">Remove Role</button>
+                    </form></td></tr>
+                {% empty %}<tr><td colspan="2">No enrolled members.</td></tr>{% endfor %}</tbody>
+            </table>
+            {% endif %}
+        </div>
+    </div>
+</div>
+<script>
+(function () {
+    document.querySelectorAll('input[name="visible_stage"][form]').forEach(function (control) {
+        var form = document.getElementById(control.getAttribute('form'));
+        if (!form) return;
+        control.addEventListener('change', function () { form.querySelector('[data-gold-stage-save]').disabled = false; });
+    });
+    document.querySelectorAll('[data-gold-group]').forEach(function (group) {
+        var apply = group.querySelector('[data-gold-apply]');
+        if (!apply) return;
+        var controls = Array.from(group.querySelectorAll('[data-gold-permission]'));
+        var view = controls.find(function (c) { return c.value.endsWith('.view'); });
+        controls.forEach(function (control) {
+            control.addEventListener('change', function () {
+                apply.checked = true;
+                if (view && control !== view && control.checked) view.checked = true;
+                if (view && control === view && !view.checked) {
+                    controls.forEach(function (c) { c.checked = false; });
+                }
+            });
+        });
+    });
+})();
+</script>
+{% endblock %}

@@ -9,8 +9,8 @@
 {
     "model": "core.role",
     "fields": {
-        "name": "Editor",
-        "slug": "editor"
+        "name": "Editor-in-Chief",
+        "slug": "editor-in-chief"
     }
 },
 {

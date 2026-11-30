@@ -20,6 +20,8 @@ from core import (
 from review import logic as review_logic
 from review.const import EditorialDecisions as ED
 
+from core.editorial_roles import SENIOR_EDITOR_SLUGS
+
 
 def send_reviewer_withdrawl_notice(**kwargs):
     review_assignment = kwargs["review_assignment"]
@@ -68,7 +70,7 @@ def send_editor_unassigned_notice(request, email_data, assignment, skip=False):
         }
 
         core_email.send_email(
-            request.user,
+            assignment.editor,
             email_data,
             request,
             article=article,
@@ -486,7 +488,8 @@ def send_submission_acknowledgement(**kwargs):
         editor_emails = {
             role.user.email
             for role in core_models.AccountRole.objects.filter(
-                role__slug="editor",
+                role__slug__in=SENIOR_EDITOR_SLUGS,
+                journal=request.journal,
                 user__id__in=editor_pks,
             )
         }

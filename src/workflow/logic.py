@@ -4,6 +4,7 @@ from production import models as production_models
 from journal import models as journal_models
 from core import models as core_models
 from utils.shared import clear_cache
+from django.db import transaction
 
 
 def reopen_proofing_assignments(article):
@@ -79,6 +80,7 @@ def stages_in_between(from_stage, to_stage, article):
     return stages[: stage_index + 1]
 
 
+@transaction.atomic
 def move_to_stage(from_stage, to_stage, article):
     stages_to_process = stages_in_between(from_stage, to_stage, article)
 
@@ -95,6 +97,11 @@ def move_to_stage(from_stage, to_stage, article):
         elif stage == submissions_models.STAGE_TYPESETTING:
             article.stage = submissions_models.STAGE_TYPESETTING
             reopen_production_assignments(article)
+
+        elif stage == submissions_models.STAGE_TYPESETTING_PLUGIN:
+            # Native plugin stage must be restored before deleting later history.
+            # Plugin task reopening is a separate workflow policy.
+            article.stage = submissions_models.STAGE_TYPESETTING_PLUGIN
 
         elif stage == submissions_models.STAGE_EDITOR_COPYEDITING:
             article.stage = submissions_models.STAGE_EDITOR_COPYEDITING

@@ -11,7 +11,10 @@ from core.homepage_elements.about import forms, plugin_settings
 from security.decorators import editor_user_required
 from utils.setting_handler import get_plugin_setting
 
+from security.journal_management import journal_management_required
 
+
+@journal_management_required
 @editor_user_required
 def journal_description(request):
     title = get_plugin_setting(

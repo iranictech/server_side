@@ -11,7 +11,10 @@ from core.homepage_elements.html import forms
 from utils import setting_handler, models
 from security.decorators import editor_user_required
 
+from security.journal_management import journal_management_required
 
+
+@journal_management_required
 @editor_user_required
 def html_settings(request):
     plugin = models.Plugin.objects.get(name="HTML")

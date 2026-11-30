@@ -1,4 +1,4 @@
-{% extends "admin/core/base.html" %}}
+{% extends "admin/core/base.html" %}
 {% load foundation %}
 
 {% block title %}Edit Identifiers - {{ article.pk }}{% endblock title %}
@@ -20,10 +20,19 @@
         <h2>Edit Identifiers</h2>
         <a href="{% url 'add_new_identifier' article.pk %}" class="button">Add Identifier</a>
     </div>
+    {% if article_has_doi or doi_managed_by_zenodo %}
+        <div class="callout secondary">
+            <i class="fa fa-info-circle"></i>
+            This article already has a DOI or an existing DOI deposit.
+            Another DOI cannot be added manually.
+            Other identifier types remain available.
+        </div>
+    {% endif %}
     <table class="small scroll">
         <tr>
             <th>Type</th>
             <th>Identifier</th>
+            <th>Provider</th>
             <th>Edit</th>
             <th>Enabled</th>
             <th>Status</th>
@@ -38,12 +47,45 @@
             <form method="POST">
                 {% csrf_token %}
                 <td>{{ ident.get_id_type_display }}</td>
-                <td>{{ ident.identifier }}</td>
                 <td>
+                    {% if ident.id_type == "doi" %}
+                        <a href="{{ ident.get_doi_url }}"
+                           target="_blank"
+                           rel="noopener noreferrer">
+                            {{ ident.identifier }}
+                        </a>
+                    {% else %}
+                        {{ ident.identifier }}
+                    {% endif %}
+                </td>
+                <td>
+                    {% if ident.id_type == "doi" %}
+                        {% if ident.doi_provider == "zenodo" %}
+                            <span class="label success">Zenodo</span>
+                        {% elif ident.doi_provider == "crossref" or ident.crossrefstatus %}
+                            <span class="label secondary">Crossref</span>
+                        {% else %}
+                            <span class="label secondary">Unspecified</span>
+                        {% endif %}
+                    {% else %}
+                        &mdash;
+                    {% endif %}
+                </td>
+                <td>
+                    {% if ident.id_type == "doi" and doi_managed_by_zenodo or ident.id_type == "doi" and ident.doi_provider == "zenodo" %}
+                        <button type="button"
+                                class="small secondary button"
+                                disabled
+                                title="DOI managed by Zenodo">
+                            <i class="fa fa-lock"></i>
+                            Protected
+                        </button>
+                    {% else %}
                     <a href="{% url 'edit_identifier' article.pk ident.pk %}" class="small button">
                         <i class="fa fa-edit">&nbsp;</i>
                         Edit
                     </a>
+                    {% endif %}
                 </td>
                 <td>
                     {% if ident.enabled %}
@@ -53,8 +95,13 @@
                     {% endif %}
                 </td>
                 <td>
-                    {% if ident.get_id_type_display == 'DOI' %}
-                        {% if ident.crossrefstatus %}
+                    {% if ident.id_type == "doi" %}
+                        {% if ident.doi_provider == "zenodo" %}
+                            <span class="label success">
+                                <i class="fa fa-check"></i>
+                                Published
+                            </span>
+                        {% elif ident.crossrefstatus %}
                             {{ ident.crossrefstatus.get_message_display }}
                         {% endif %}
                     {% else %}
@@ -62,14 +109,14 @@
                     {% endif %}
                 </td>
                 <td>
-                    {% if ident.get_id_type_display == 'DOI' %}
+                    {% if ident.id_type == "doi" and ident.doi_provider != "zenodo" %}
                         <button type="submit" class="small success button" formaction="{% url 'issue_doi' article.pk ident.pk %}">
                             Register
                         </button>
                     {% endif %}
                 </td>
                 <td>
-                    {% if ident.get_id_type_display == 'DOI' %}
+                    {% if ident.id_type == "doi" and ident.doi_provider != "zenodo" %}
                         <a class="small success button" href="{% url 'show_doi' article.pk ident.pk %}">
                             {% if ident.crossrefstatus.latest_deposit %}
                                 View XML
@@ -80,28 +127,43 @@
                     {% endif %}
                 </td>
                 <td>
-                    {% if ident.get_id_type_display == 'DOI' and ident.crossrefstatus.latest_deposit %}
+                    {% if ident.id_type == "doi" and ident.doi_provider != "zenodo" and ident.crossrefstatus.latest_deposit %}
                         <a class="small success button" href="{% url 'poll_doi_output' article.pk ident.pk %}">
                             View XML
                         </a>
                     {% endif %}
                 </td>
                 <td>
-                    {% if ident.get_id_type_display == 'DOI' %}
+                    {% if ident.id_type == "doi" and ident.doi_provider != "zenodo" %}
                         <a class="small success button" href="{% url 'poll_doi' article.pk ident.pk %}">
                             Poll for status
                         </a>
                     {% endif %}
                 </td>
                 <td>
+                    {% if ident.id_type == "doi" and doi_managed_by_zenodo or ident.id_type == "doi" and ident.doi_provider == "zenodo" %}
+                        <button type="button"
+                                class="small secondary button"
+                                disabled
+                                title="Registered DOI cannot be deleted manually">
+                            <i class="fa fa-ban"></i>
+                            Protected
+                        </button>
+                    {% else %}
                     <button class="small button warning" name="delete" formaction="{% url 'delete_identifier' article.pk ident.pk %}">
                         <i class="fa fa-trash">&nbsp;</i>
                         Delete
                     </button>
+                    {% endif %}
                 </td>
             </form>
         </tr>
         {% endfor %}
     </table>
 </div>
+{% if zenodo_sandbox_panel_visible %}
+    {% include "identifiers/zenodo_panel.html" %}
+{% endif %}
+{% include "identifiers/zenodo_production_panel.html" %}
+
 {% endblock body %}

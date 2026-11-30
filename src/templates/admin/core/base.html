@@ -25,12 +25,21 @@
     } catch (e) {
     }</script>
     {% block css %}{% endblock %}
+{% if request.journal and request.journal.code == "ua" %}
+<link rel="stylesheet"
+      href="{% static 'admin/css/ua-dashboard.css' %}">
+{% endif %}
+
+    {% if request.user.is_authenticated %}
+        {% include "admin/elements/core/gold_dashboard_theme.html" %}
+    {% endif %}
+
     {% include "common/elements/favicons.html" %}
     {% if settings.HIJACK_USERS_ENABLED %}
       <link rel="stylesheet" type="text/css" href="{% static 'hijack/hijack-styles.css' %}" />
     {% endif %}
 </head>
-<body>
+<body class="{% if request.user.is_authenticated %}gold-admin-theme{% endif %}{% if request.journal and request.journal.code == "ua" %} ua-dashboard{% endif %}">
 
 {% block nav %}
     {% if request.journal %}
@@ -65,9 +74,12 @@
     </div>
 
     <section class="title">
-      <div class="row expanded column padding-block-end-0-5">
-          <h1>{% block title-section %}{% endblock %}</h1>
-          <p>{% block title-sub %}{% endblock %}</p>
+      <div class="row expanded column padding-block-end-0-5 gold-page-heading">
+          <div class="gold-heading-copy">
+              <h1>{% block title-section %}{% endblock %}</h1>
+              <p>{% block title-sub %}{% endblock %}</p>
+          </div>
+          {% block title-actions %}{% endblock %}
       </div>
     </section>
 

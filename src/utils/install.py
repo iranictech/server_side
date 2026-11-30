@@ -81,7 +81,7 @@ def update_settings(
                 # if no role list is found, default to the status quo
                 # where editors and journal-managers can edit a setting
                 if not role_list:
-                    role_list = ["editor", "journal-manager"]
+                    role_list = ["editor-in-chief", "journal-manager"]
 
                 roles = core_models.Role.objects.filter(
                     slug__in=role_list,

@@ -15,6 +15,8 @@ from events import logic as event_logic
 from utils import render_template, models as utils_models
 from proofing import models
 
+from core.editorial_roles import SENIOR_EDITOR_SLUGS
+
 
 def handle_closing_active_task(request, article):
     if article.proofingassignment.current_proofing_round().has_active_tasks:
@@ -50,7 +52,7 @@ def get_all_possible_proofers(journal, article):
 
     proofers = (
         core_models.AccountRole.objects.filter(
-            (Q(role__slug="editor") | Q(role__slug="proofreader")) & Q(journal=journal)
+            Q(role__slug__in=(*SENIOR_EDITOR_SLUGS, "proofreader")) & Q(journal=journal)
         )
         .exclude(user__in=article.authors.all())
         .exclude(user__in=active_proofreaders)

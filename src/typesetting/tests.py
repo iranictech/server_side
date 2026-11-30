@@ -8,6 +8,8 @@ from mock import Mock
 import os
 
 from django.test import TestCase
+from django.contrib.auth.models import AnonymousUser
+from django.http import Http404
 from django.utils import timezone
 from django.http import HttpRequest
 from django.core.exceptions import PermissionDenied
@@ -147,6 +149,7 @@ class TestTypesetting(TestCase):
         users = [self.production_manager, self.editor]
 
         for user in users:
+            func.reset_mock()
             request = self.prepare_request_with_user(
                 user,
                 self.journal_one,
@@ -166,8 +169,9 @@ class TestTypesetting(TestCase):
         users = [self.typesetter, self.bad_user, self.proofreader]
 
         for user in users:
+            func.reset_mock()
             request = self.prepare_request_with_user(
-                self.typesetter,
+                user,
                 self.journal_one,
             )
 
@@ -179,6 +183,36 @@ class TestTypesetting(TestCase):
             self.assertFalse(
                 func.called, "Security Error: Non priviledged user can manage file."
             )
+
+    def test_file_guard_denies_anonymous_inactive_and_foreign_journal(self):
+        func = Mock()
+        decorated = security.user_can_manage_file(func)
+        kwargs = {"file_id": self.private_file.pk}
+        inactive = helpers.create_user(
+            "inactive-file-guard@example.org", roles=["production"],
+            journal=self.journal_one, is_active=False,
+        )
+        cases = (
+            (AnonymousUser(), self.journal_one),
+            (inactive, self.journal_one),
+            (self.editor, self.journal_two),
+        )
+        for user, journal in cases:
+            with self.subTest(user=user, journal=journal):
+                request = self.prepare_request_with_user(user, journal)
+                self.assertIs(security.can_manage_file(request, self.private_file), False)
+                with self.assertRaises(PermissionDenied):
+                    decorated(request, **kwargs)
+                func.assert_not_called()
+
+    def test_file_guard_rejects_mismatched_article_id(self):
+        func = Mock()
+        decorated = security.user_can_manage_file(func)
+        request = self.prepare_request_with_user(self.editor, self.journal_one)
+        with self.assertRaises(Http404):
+            decorated(request, file_id=self.private_file.pk,
+                      article_id=self.article_in_typesetting.pk + 100)
+        func.assert_not_called()
 
     def test_good_user_can_preview_typesetting_article(self):
         func = Mock()
@@ -410,6 +444,7 @@ class TestTypesetting(TestCase):
             username="production_manager@janeway.systems",
             roles=["production"],
             journal=self.journal_one,
+            is_active=True,
         )
         self.typesetter = helpers.create_user(
             username="typesetter@janeway.systems",

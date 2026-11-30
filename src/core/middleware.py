@@ -11,6 +11,7 @@ import pytz
 from django.http import Http404
 from django.core.exceptions import PermissionDenied
 from django.contrib.contenttypes.models import ContentType
+from django.db.models import Q
 from django.shortcuts import redirect
 from django.conf import settings
 from django.urls import set_script_prefix
@@ -89,7 +90,7 @@ class ActiveRoleMiddleware(BaseMiddleware):
             core_models.AccountRole.objects.filter(
                 user=request.user,
                 journal=request.journal,
-            )
+            ).filter(Q(role__journal__isnull=True) | Q(role__journal=request.journal))
             .select_related("role")
             .order_by("role__name", "role__slug")
         )
@@ -99,9 +100,7 @@ class ActiveRoleMiddleware(BaseMiddleware):
         if not roles:
             return None
 
-        active_roles = request.session.get(
-            ActiveRoleMiddleware.SESSION_KEY, {}
-        )
+        active_roles = request.session.get(ActiveRoleMiddleware.SESSION_KEY, {})
 
         if not isinstance(active_roles, dict):
             active_roles = {}
@@ -110,21 +109,28 @@ class ActiveRoleMiddleware(BaseMiddleware):
         selected_slug = active_roles.get(journal_key)
 
         role_by_slug = {
-            account_role.role.slug: account_role.role
-            for account_role in roles
+            account_role.role.slug: account_role.role for account_role in roles
         }
 
         if selected_slug not in role_by_slug:
-            selected_slug = roles[0].role.slug
+            if selected_slug == "editor" and "editor-in-chief" in role_by_slug:
+                selected_slug = "editor-in-chief"
+            else:
+                selected_slug = roles[0].role.slug
             active_roles[journal_key] = selected_slug
-            request.session[
-                ActiveRoleMiddleware.SESSION_KEY
-            ] = active_roles
+            request.session[ActiveRoleMiddleware.SESSION_KEY] = active_roles
 
         request.active_role_slug = selected_slug
         request.active_role = role_by_slug[selected_slug]
 
         return None
+
+    @staticmethod
+    def process_view(request, view_func, view_args, view_kwargs):
+        # A custom role must not inherit author/editor/task powers from a
+        # second native membership. Only audited endpoints are authorized.
+        from core.gold_custom_roles import enforce_custom_route
+        enforce_custom_route(request, view_kwargs)
 
 
 class SiteSettingsMiddleware(BaseMiddleware):

@@ -4,6 +4,8 @@ from core.middleware import GlobalRequestMiddleware
 from security import logic
 from django.utils.translation import gettext_lazy as _
 
+from security.journal_management import can_manage_journal
+
 register = template.Library()
 
 # General role-based checks
@@ -123,3 +125,8 @@ def can_see_pii_tag(context, article):
         return True
     else:
         return False
+
+
+@register.simple_tag(takes_context=True)
+def can_manage_journal_settings(context):
+    return can_manage_journal(context["request"])

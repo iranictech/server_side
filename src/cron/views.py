@@ -13,6 +13,8 @@ from core import models as core_models
 from utils import setting_handler, models as utils_models
 from security.decorators import editor_user_required, has_journal
 
+from security.journal_management import journal_management_required
+
 
 @staff_member_required
 def home(request):
@@ -24,6 +26,7 @@ def home(request):
     pass
 
 
+@journal_management_required
 @editor_user_required
 def reminders_index(request):
     """
@@ -49,6 +52,7 @@ def reminders_index(request):
     return render(request, template, context)
 
 
+@journal_management_required
 @editor_user_required
 def manage_reminder(request, reminder_id=None):
     """
@@ -103,6 +107,7 @@ def manage_reminder(request, reminder_id=None):
     return render(request, template, context)
 
 
+@journal_management_required
 @editor_user_required
 def create_template(request, reminder_id, template_name):
     """
@@ -147,6 +152,7 @@ def create_template(request, reminder_id, template_name):
     return render(request, template, context)
 
 
+@journal_management_required
 @has_journal
 @editor_user_required
 def readers_index(request):

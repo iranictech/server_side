@@ -96,7 +96,7 @@
                                 <td><a href="{% url 'manage_archive_article' assignment.article.pk %}">{{ assignment.article.safe_title }}</a></td>
                                 <td>{{ assignment.assigned }}</td>
                                 <td>{{ assignment.notified }}</td>
-                                <td>{{ assignment.editor_type|capfirst }}</td>
+                                <td>{{ assignment.editor_role_label }}</td>
                             </tr>
                         {% empty %}
                             <tr>

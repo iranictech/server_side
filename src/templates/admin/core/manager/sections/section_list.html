@@ -20,17 +20,13 @@
         <div class="box">
             <div class="title-area">
                 <h2>Sections</h2>
-                <a href="{% url 'core_manager_section_add' %}" class="button">Add New Section</a>
+                {% if operation_access.create %}<a href="{% url 'core_manager_section_add' %}" class="button">Add New Section</a>{% endif %}
             </div>
             <div class="content">
-                <p>{% blocktrans %}
-									Here you can create and edit the sections that make up a typical issue. You can also think of these as article types, since authors will choose one on submission. To quickly re-order sections, drag and drop the 
-									{% endblocktrans %}
-									<i class="fa fa-sort"> </i> 
-									{% trans "handles on the left of each row" %}.
-                  {% blocktrans %}
-										This will change the order that the author sees these on the submission page - so you may want to move the most popular or current sections to the top.
-									{% endblocktrans %}
+                <p>{% trans "Sections are article types that authors can select during submission." %}
+                {% if operation_access.reorder %}
+                    {% trans "Drag the sort handles to change the order shown to authors." %}
+                {% endif %}
                 </p>
                 <p>
                     <strong>NB.</strong> {% blocktrans %}You cannot delete a Section that contains articles. Remove the articles from the section if you want to delete it.{% endblocktrans %}
@@ -40,36 +36,36 @@
                     <table class="table scroll">
                         <thead>
                         <tr>
-                            <th>Sort</th>
+                            {% if operation_access.reorder %}<th>Sort</th>{% endif %}
                             <th>ID</th>
                             <th>Name</th>
                             <th>Open for Submission</th>
                             <th># Reviewers</th>
                             <th># Articles</th>
-                            <th>Edit</th>
-                            <th>Delete</th>
+                            {% if operation_access.edit %}<th>Edit</th>{% endif %}
+                            {% if operation_access.delete %}<th>Delete</th>{% endif %}
                         </tr>
                         </thead>
                         <tbody id="sortable">
                         {% for section in section_objects %}
                             <tr id="section-{{ section.pk }}">
-                                <td><i class="fa fa-sort">&nbsp;</i></td>
+                                {% if operation_access.reorder %}<td><i class="fa fa-sort">&nbsp;</i></td>{% endif %}
                                 <td>{{ section.pk }}</td>
                                 <td>{{ section.name }}</td>
                                 <td>{{ section.public_submissions|bool_fa }}</td>
                                 <td>{{ section.number_of_reviewers }}</td>
-                                <td><a href="{% url 'core_manager_section_articles' section.pk %}">{{ section.article_count }}</a></td>
-                                <td>
+                                <td>{% if operation_access.view_articles %}<a href="{% url 'core_manager_section_articles' section.pk %}">{{ section.article_count }}</a>{% else %}{{ section.article_count }}{% endif %}</td>
+                                {% if operation_access.edit %}<td>
                                     <a href="{% url 'core_manager_section' section.pk %}" class="tiny warning button">
                                         <i class="fa fa-edit"></i> Edit
                                     </a>
-                                </td>
-                                <td>
+                                </td>{% endif %}
+                                {% if operation_access.delete %}<td>
                                     <button {% if section.article_count %}disabled{% endif %} type="submit" class="tiny alert button delete {% if section.article_count %}disabled{% endif %}" name="delete"
                                             value="{{ section.pk }}">
                                         <i class="fa fa-trash"></i> Delete
                                     </button>
-                                </td>
+                                </td>{% endif %}
                             </tr>
                             {% empty %}
                         {% endfor %}
@@ -85,6 +81,7 @@
     <script src="{% static "admin/js/csrf.js" %}"></script>
     <script type="text/javascript" src="{% static "common/js/jq-ui.min.js" %}"></script>
     <script>
+        {% if operation_access.reorder %}
         $("#sortable").sortable({
             update: function (event, ui) {
                 var data = $(this).sortable('serialize');
@@ -97,6 +94,7 @@
             }
         });
         $("#sortable").disableSelection();
+        {% endif %}
 
         $(document).ready(function () {
             $(".delete").click(function () {

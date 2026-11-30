@@ -21,7 +21,7 @@ class TestAPI(TestCase):
         )
         cls.editor = helpers.create_user(
             username="h.kim@voyager.com",
-            roles=["editor"],
+            roles=["editor-in-chief"],
             journal=cls.journal,
             is_active=True,
         )
@@ -31,8 +31,8 @@ class TestAPI(TestCase):
             journal=cls.journal,
             is_active=True,
         )
-        helpers.create_roles(
-            ["journal-manager"],
+        core_models.Role.objects.get_or_create(
+            journal=None, slug="journal-manager", defaults={"name": "Journal Manager"}
         )
         cls.api_client = APIClient()
 
@@ -47,7 +47,7 @@ class TestAPI(TestCase):
         journal_manager_role = core_models.Role.objects.get(
             slug="journal-manager",
         )
-        self.api_client.post(
+        response = self.api_client.post(
             path=url,
             data={
                 "user": self.average_user.pk,
@@ -56,12 +56,10 @@ class TestAPI(TestCase):
             },
             SERVER_NAME=self.journal.domain,
         )
-        self.assertTrue(
-            self.average_user.check_role(
-                self.journal,
-                journal_manager_role,
-            )
-        )
+        self.assertEqual(response.status_code, 201)
+        self.assertTrue(core_models.AccountRole.objects.filter(
+            user=self.average_user, journal=self.journal, role=journal_manager_role
+        ).exists())
 
     @override_settings(URL_CONFIG="domain")
     def test_editor_cannot_assign_journal_manager_role(self):
@@ -74,7 +72,7 @@ class TestAPI(TestCase):
         journal_manager_role = core_models.Role.objects.get(
             slug="journal-manager",
         )
-        self.api_client.post(
+        response = self.api_client.post(
             path=url,
             data={
                 "user": self.average_user.pk,
@@ -83,9 +81,9 @@ class TestAPI(TestCase):
             },
             SERVER_NAME=self.journal.domain,
         )
-        self.assertFalse(
-            self.average_user.check_role(
-                self.journal,
-                journal_manager_role,
-            )
-        )
+        self.assertEqual(response.status_code, 403, response.data)
+        self.assertEqual(str(response.data["detail"]),
+                         "Only system Staff may assign or remove Journal Manager.")
+        self.assertFalse(core_models.AccountRole.objects.filter(
+            user=self.average_user, journal=self.journal, role=journal_manager_role
+        ).exists())

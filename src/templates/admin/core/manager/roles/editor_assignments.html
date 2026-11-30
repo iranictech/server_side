@@ -1,0 +1,42 @@
+{% extends "admin/core/base.html" %}
+{% block title %}Editorial assignments — {{ article.pk }}{% endblock %}
+{% block title-section %}Journal Workflow{% endblock %}
+{% block title-sub %}Editorial assignments{% endblock %}
+{% block body %}
+<div class="large-12 columns">
+    <div class="box">
+        <div class="title-area"><h2>Editors — Manuscript #{{ article.pk }}</h2></div>
+        <div class="content">
+            <p><a href="{{ queue_url }}">Back to queue</a></p>
+            <p>{{ article.title|striptags }} · {{ article.get_stage_display }}</p>
+            <table class="table scroll">
+                <thead><tr><th>Assigned editor</th><th>Role</th><th>Notification</th><th>Actions</th></tr></thead>
+                <tbody>
+                {% for assignment in assignments %}
+                    <tr>
+                        <td>{{ assignment.editor.full_name }}</td>
+                        <td>{{ assignment.editor_role_label }}</td>
+                        <td>{% if assignment.notified %}Notified{% else %}Pending{% endif %}</td>
+                        <td>{% if allowed.remove_editor %}<a href="{% url 'review_unassign_editor' article.pk assignment.editor_id %}">Remove</a>{% endif %}
+                            {% if allowed.notify_editor and not assignment.notified %}<a href="{% url 'review_assignment_notification' article.pk assignment.editor_id %}">Notify</a>{% endif %}
+                            {% if not allowed.remove_editor and not allowed.notify_editor %}Read only{% endif %}</td>
+                    </tr>
+                {% empty %}<tr><td colspan="4">No editors assigned.</td></tr>{% endfor %}
+                </tbody>
+            </table>
+            {% if allowed.assign_editor %}
+            <h3>Assign an editor</h3>
+            <p>Only active Editor-in-Chief and Section Editor memberships in this journal are offered. Custom roles can manage these assignments when granted the operation; their own article/task assignment model is separate.</p>
+            <table class="table scroll">
+                <thead><tr><th>Eligible editor</th><th>Role</th><th>Action</th></tr></thead>
+                <tbody>{% for candidate in candidates %}
+                    <tr><td>{{ candidate.account.full_name }}</td><td>{{ candidate.label }}</td>
+                        <td><form method="post" action="{% url 'review_assign_editor' article.pk candidate.account.pk candidate.slug %}">
+                        {% csrf_token %}<button class="button tiny" type="submit">Assign</button></form></td></tr>
+                {% empty %}<tr><td colspan="3">No eligible editor.</td></tr>{% endfor %}</tbody>
+            </table>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -36,7 +36,7 @@
                         </tr>
                     </thead>
                     <tbody>
-                        {% for article in section.article_set.all %}
+                        {% for article in articles %}
                             <tr>
                                 <td>{{ article.safe_title }}</td>
                                 <td>{{ article.date_submitted }}</td>

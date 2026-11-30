@@ -1,0 +1,30 @@
+{% extends "admin/core/base.html" %}
+{% block title %}{{ stage_label }} — Journal Workflow{% endblock %}
+{% block title-section %}Journal Workflow{% endblock %}
+{% block title-sub %}{{ stage_label }}{% endblock %}
+{% block body %}
+<div class="large-12 columns">
+    <div class="box">
+        <div class="title-area"><h2>{{ stage_label }} — Journal Workflow</h2></div>
+        <div class="content">
+            <p><a href="{% url 'core_role_tools' %}">My Tools</a> / {{ stage_label }}</p>
+            <p>{{ page.paginator.count }} manuscripts in {{ request.journal.name }}. This queue is journal-wide, with no reviewer identities or unpublished files shown.</p>
+            <nav aria-label="Granted workflow stages">
+                {% for stage in stage_links %}<a href="{{ stage.url }}" class="button small secondary">{{ stage.label }}</a> {% endfor %}
+            </nav>
+            <table class="table scroll">
+                <thead><tr><th>ID</th><th>Manuscript</th><th>Stage</th><th>Action</th></tr></thead>
+                <tbody>{% for article in page %}
+                    <tr><td>{{ article.pk }}</td><td>{{ article.title|striptags }}</td><td>{{ article.get_stage_display }}</td>
+                        <td>{% if may_edit_metadata %}<a href="{% url 'edit_metadata' article_id=article.pk %}?return={{ request.path|urlencode }}">Edit metadata</a>{% endif %}
+                        {% if article.gold_editor_actions %}<a href="{% url 'core_gold_editor_assignments' article_id=article.pk %}">Editors</a>{% endif %}
+                        {% if not may_edit_metadata and not article.gold_editor_actions %}Read only{% endif %}</td></tr>
+                {% empty %}<tr><td colspan="4">No manuscripts in this queue.</td></tr>{% endfor %}</tbody>
+            </table>
+            {% if page.has_previous %}<a href="?page={{ page.previous_page_number }}">Previous</a>{% endif %}
+            <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+            {% if page.has_next %}<a href="?page={{ page.next_page_number }}">Next</a>{% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

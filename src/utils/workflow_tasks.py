@@ -7,6 +7,8 @@ from django.urls import reverse
 from core import models
 from events import logic as event_logic
 
+from core.editorial_roles import SENIOR_EDITOR_SLUGS
+
 
 ASSIGN_EDITORS_TITLE = "New manuscript requires assignment"
 SELECT_REVIEWERS_TITLE = "Manuscript requires reviewers"
@@ -53,7 +55,9 @@ def assign_editors(**kwargs):
     )
     task.complete_events.add(on_article_accepted.pk)
 
-    all_editors = models.AccountRole.objects.filter(role__slug="editor")
+    all_editors = models.AccountRole.objects.filter(
+        role__slug__in=SENIOR_EDITOR_SLUGS, journal=article.journal, user__is_active=True
+    )
 
     for editor in all_editors:
         task.assignees.add(editor.user)
@@ -90,7 +94,9 @@ def select_reviewers(**kwargs):
     )
     task.complete_events.add(on_article_accepted.pk)
 
-    all_editors = models.AccountRole.objects.filter(role__slug="editor")
+    all_editors = models.AccountRole.objects.filter(
+        role__slug__in=SENIOR_EDITOR_SLUGS, journal=article.journal, user__is_active=True
+    )
 
     for editor in all_editors:
         task.assignees.add(editor.user)

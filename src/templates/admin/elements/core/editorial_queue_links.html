@@ -1,0 +1,6 @@
+{% for queue in queues %}
+<a class="ed-queue" href="{{ queue.url }}" {% if queue.selected %}aria-current="page"{% endif %} title="{{ queue.description }}">
+  <span>{{ queue.label }}</span>
+  <span class="ed-count">{{ queue.count }}</span>
+</a>
+{% endfor %}

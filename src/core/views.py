@@ -6,7 +6,7 @@ __maintainer__ = "Birkbeck Centre for Technology and Publishing"
 
 from importlib import import_module
 import json
-from urllib.parse import unquote, urlencode
+from urllib.parse import unquote, urlencode, urlsplit, parse_qs
 import pytz
 import time
 import warnings
@@ -20,14 +20,14 @@ from django.urls import NoReverseMatch, reverse, reverse_lazy
 from django.shortcuts import render, get_object_or_404, redirect, Http404
 from django.utils import timezone
 from django.utils.decorators import method_decorator
-from django.http import HttpResponse, QueryDict
+from django.http import HttpResponse, HttpResponseBadRequest, QueryDict
 from django.contrib.messages.views import SuccessMessageMixin
 from django.contrib.sessions.models import Session
 from django.core.validators import validate_email
-from django.core.exceptions import ValidationError
-from django.db import IntegrityError
+from django.core.exceptions import ValidationError, PermissionDenied
+from django.db import IntegrityError, transaction
 from django.conf import settings as django_settings
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_POST, require_http_methods
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.generic import CreateView, UpdateView, DeleteView
 from django.contrib.contenttypes.models import ContentType
@@ -39,13 +39,15 @@ from django.db.models import Q, OuterRef, Subquery, Count, Avg
 from django.views import generic
 
 from core import models, forms, logic, workflow, files, models as core_models
+from core import gold_operation_permissions as operation_permissions
+from core.gold_custom_roles import roles_for_journal, require_membership_change
 from core.model_utils import NotImplementedField, SafePaginator, search_model_admin
 from security.decorators import (
     editor_user_required,
     article_author_required,
     has_journal,
     any_editor_user_required,
-    role_can_access,
+    base_check_required,
     user_can_edit_setting,
 )
 from submission import models as submission_models
@@ -63,6 +65,13 @@ from utils.decorators import GET_language_override
 from utils.shared import language_override_redirect, clear_cache
 from repository import models as rm
 from events import logic as events_logic
+
+from security.journal_management import (
+    journal_management_required,
+    require_journal_management,
+    require_manager_role_change,
+    require_protected_account_admin,
+)
 
 
 logger = get_logger(__name__)
@@ -298,6 +307,8 @@ def switch_active_role(request, role_slug):
         role__slug=role_slug,
     )
 
+    if account_role.role.journal_id not in (None, request.journal.pk):
+        raise PermissionDenied("Role belongs to another journal.")
     active_roles = request.session.get("janeway_active_roles", {})
 
     if not isinstance(active_roles, dict):
@@ -313,9 +324,18 @@ def switch_active_role(request, role_slug):
         allowed_hosts={request.get_host()},
         require_https=request.is_secure(),
     ):
+        # The prior workspace queue belongs to the previous active role. Reset
+        # only the editorial-dashboard selection, not unrelated return URLs.
+        target = urlsplit(next_url)
+        params = parse_qs(target.query, keep_blank_values=True)
+        if target.path == reverse("core_dashboard") and (
+            set(params) & {"scope", "queue", "work", "q", "sort", "direction", "size", "page"}
+        ):
+            return redirect(reverse("core_dashboard"))
         return redirect(next_url)
 
     return redirect(reverse("core_dashboard"))
+
 
 @login_required
 def user_logout(request):
@@ -844,6 +864,29 @@ def dashboard(request):
     :param request: HttpRequest object
     :return: HttpResponse object
     """
+    if getattr(getattr(request, "active_role", None), "journal_id", None) is not None and not request.user.is_staff:
+        return redirect("core_role_tools")
+    # The new workspace is scoped to the actual active editorial role.
+    from core import editorial_dashboard, gold_main_workspace
+
+    if editorial_dashboard.active_editorial_role(request):
+        return render(
+            request,
+            "admin/core/editorial_dashboard.html",
+            gold_main_workspace.editorial_context(request),
+        )
+
+    if "scope" in request.GET or "queue" in request.GET:
+        raise PermissionDenied("An active editorial role is required.")
+
+    personal_role = gold_main_workspace.active_personal_role(request)
+    if personal_role:
+        return render(
+            request,
+            "admin/core/editorial_dashboard.html",
+            gold_main_workspace.personal_context(request, personal_role),
+        )
+
     template = "core/dashboard.html"
     new_proofing, active_proofing, completed_proofing = proofing_logic.get_tasks(
         request
@@ -1003,6 +1046,32 @@ def dashboard(request):
         "workflow_element_url": request.GET.get("workflow_element_url", False),
     }
 
+    # UA DASHBOARD REAL METRICS V1
+    if request.journal.code == "ua" and (
+        context["is_editor"]
+        or (request.user.is_staff and not getattr(request, "active_role_slug", None))
+    ):
+        context["ua_overview_enabled"] = True
+        context["ua_total_articles_count"] = submission_models.Article.objects.filter(
+            journal=request.journal
+        ).count()
+        context["ua_under_review_count"] = submission_models.Article.objects.filter(
+            journal=request.journal,
+            stage=submission_models.STAGE_UNDER_REVIEW,
+        ).count()
+        context["ua_completed_reviews_count"] = (
+            review_models.ReviewAssignment.objects.filter(
+                article__journal=request.journal,
+                is_complete=True,
+                date_declined__isnull=True,
+            ).count()
+        )
+        context["ua_recent_articles"] = (
+            submission_models.Article.objects.filter(journal=request.journal)
+            .exclude(stage=submission_models.STAGE_UNSUBMITTED)
+            .order_by("-date_submitted", "-pk")[:5]
+        )
+
     return render(request, template, context)
 
 
@@ -1120,6 +1189,7 @@ def flush_cache(request):
     return redirect(reverse("core_manager_index"))
 
 
+@journal_management_required
 @editor_user_required
 def settings_index(request):
     """
@@ -1154,6 +1224,7 @@ def default_settings_index(request):
     return settings_index(request)
 
 
+@journal_management_required
 @GET_language_override
 @editor_user_required
 @user_can_edit_setting
@@ -1247,6 +1318,8 @@ def edit_settings_group(request, display_group):
     :param display_group: string, name of a group of settings
     :return: HttpResponse object
     """
+    if display_group in {"journal", "styling", "images", "editorial", "news"}:
+        require_journal_management(request)
     with translation.override(request.override_language):
         settings, setting_group = logic.get_settings_to_edit(
             display_group,
@@ -1281,7 +1354,40 @@ def edit_settings_group(request, display_group):
         if not settings and not attr_form_object:
             raise Http404
 
-        if request.POST:
+        if request.POST and display_group == "styling":
+            from django.db import transaction
+
+            edit_form = forms.GeneratedSettingForm(
+                request.POST,
+                settings=settings,
+            )
+
+            attr_form = attr_form_object(
+                request.POST,
+                request.FILES,
+                instance=request.journal,
+            )
+
+            edit_valid = edit_form.is_valid()
+            attr_valid = attr_form.is_valid()
+
+            if edit_valid and attr_valid:
+                with transaction.atomic():
+                    edit_form.save(
+                        group=setting_group,
+                        journal=request.journal,
+                    )
+                    attr_form.save()
+
+                cache.clear()
+
+                return language_override_redirect(
+                    request,
+                    "core_edit_settings_group",
+                    {"display_group": display_group},
+                )
+
+        if request.POST and display_group != "styling":
             edit_form = forms.GeneratedSettingForm(
                 request.POST,
                 settings=settings,
@@ -1397,7 +1503,9 @@ def roles(request):
     """
     template = "core/manager/roles/roles.html"
 
-    roles = models.Role.objects.all().exclude(slug="reader")
+    roles = roles_for_journal(request.journal).exclude(slug="reader")
+    if not operation_permissions.can_manage_operations(request):
+        roles = roles.filter(journal__isnull=True)
     for role in roles:
         role.user_count = request.journal.users_with_role_count(role.slug)
 
@@ -1416,7 +1524,7 @@ def role(request, slug):
     :param slug: string, matches Role.slug
     :return: HttpResponse object
     """
-    role_obj = get_object_or_404(models.Role, slug=slug)
+    role_obj = get_object_or_404(roles_for_journal(request.journal), slug=slug)
 
     account_roles = models.AccountRole.objects.filter(
         journal=request.journal,
@@ -1481,9 +1589,13 @@ def role_action(request, slug, user_id, action):
     :param action: string, either 'add' or 'remove'
     :return: HttpResponse object
     """
+    require_manager_role_change(request.user, slug)
     user = get_object_or_404(models.Account, pk=user_id)
-    role_obj = get_object_or_404(models.Role, slug=slug)
+    role_obj = get_object_or_404(roles_for_journal(request.journal), slug=slug)
 
+    require_membership_change(request, role_obj, request.journal)
+    if request.method != "POST":
+        raise PermissionDenied("Role changes require POST.")
     if action == "add":
         user.add_account_role(role_slug=slug, journal=request.journal)
     elif action == "remove":
@@ -1508,9 +1620,14 @@ def users(request):
         return redirect(reverse("core_manager_users"))
 
     template = "core/manager/users/index.html"
+    assignable_roles = roles_for_journal(request.journal)
+    if not operation_permissions.can_manage_operations(request):
+        assignable_roles = assignable_roles.filter(journal__isnull=True)
+    if not request.user.is_staff:
+        assignable_roles = assignable_roles.exclude(slug="journal-manager")
     context = {
         "users": request.journal.journal_users(objects=True),
-        "roles": models.Role.objects.all().order_by(("name")),
+        "roles": assignable_roles,
     }
     return render(request, template, context)
 
@@ -1527,6 +1644,10 @@ def add_user(request):
     registration_form = forms.AdminUserForm(active="add", request=request)
     return_url = request.GET.get("return", None)
     role = request.GET.get("role", None)
+    require_manager_role_change(request.user, role)
+    if role:
+        chosen_role = get_object_or_404(roles_for_journal(request.journal), slug=role)
+        require_membership_change(request, chosen_role, request.journal)
 
     if request.POST:
         registration_form = forms.AdminUserForm(
@@ -1577,6 +1698,8 @@ def user_edit(request, user_id):
     :return: HttpResponse object
     """
     user = models.Account.objects.get(pk=user_id)
+    if request.method == "POST":
+        require_protected_account_admin(request.user, user, request)
     form = forms.EditAccountForm(instance=user)
     registration_form = forms.AdminUserForm(instance=user, request=request)
     next_url = request.GET.get("next", "")
@@ -1709,9 +1832,9 @@ def enrol_users(request):
     first_name = request.GET.get("first_name", "")
     last_name = request.GET.get("last_name", "")
     email = request.GET.get("email", "")
-    assignable_roles = models.Role.objects.exclude(
-        slug__in=["reader"],
-    ).order_by(("name"))
+    assignable_roles = roles_for_journal(request.journal).exclude(slug="reader")
+    if not operation_permissions.can_manage_operations(request):
+        assignable_roles = assignable_roles.filter(journal__isnull=True)
 
     # if the current user is not staff, exclude the journal-manager role.
     if not request.user.is_staff:
@@ -1728,7 +1851,8 @@ def enrol_users(request):
         if email and len(email) >= 2:
             filters["email__icontains"] = email
 
-        user_search = core_models.Account.objects.filter(**filters)
+        if filters:
+            user_search = core_models.Account.objects.filter(**filters)
 
     template = "core/manager/users/enrol_users.html"
     context = {
@@ -1743,6 +1867,7 @@ def enrol_users(request):
     return render(request, template, context)
 
 
+@journal_management_required
 @editor_user_required
 def settings_home(request):
     # this should return a context containing:
@@ -1815,6 +1940,7 @@ def settings_home(request):
     return render(request, template, context)
 
 
+@journal_management_required
 @editor_user_required
 def journal_home_order(request):
     """
@@ -1917,6 +2043,7 @@ def article_image_edit(request, article_pk):
     return render(request, template, context)
 
 
+@journal_management_required
 @editor_user_required
 def contacts(request):
     """
@@ -1962,6 +2089,7 @@ def contacts(request):
     return render(request, template, context)
 
 
+@journal_management_required
 @editor_user_required
 @GET_language_override
 def edit_contacts(request, contact_id=None):
@@ -2013,6 +2141,7 @@ def edit_contacts(request, contact_id=None):
     return render(request, template, context)
 
 
+@journal_management_required
 @editor_user_required
 def contacts_order(request):
     """
@@ -2033,6 +2162,7 @@ def contacts_order(request):
     return HttpResponse("Thanks")
 
 
+@journal_management_required
 @editor_user_required
 @GET_language_override
 def editorial_team(request):
@@ -2088,6 +2218,7 @@ def editorial_team(request):
         return render(request, template, context)
 
 
+@journal_management_required
 @editor_user_required
 @GET_language_override
 def edit_editorial_group(request, group_id=None):
@@ -2142,6 +2273,7 @@ def edit_editorial_group(request, group_id=None):
     return render(request, template, context)
 
 
+@journal_management_required
 @editor_user_required
 def add_member_to_group(request, group_id, user_id=None):
     """
@@ -2164,7 +2296,9 @@ def add_member_to_group(request, group_id, user_id=None):
 
     if "delete" in request.POST:
         delete_id = request.POST.get("delete")
-        membership = get_object_or_404(models.EditorialGroupMember, pk=delete_id)
+        membership = get_object_or_404(
+            models.EditorialGroupMember, pk=delete_id, group=group
+        )
         membership.delete()
         return redirect(
             reverse("core_editorial_member_to_group", kwargs={"group_id": group.pk})
@@ -2240,7 +2374,7 @@ def plugin_list(request):
     return render(request, template, context)
 
 
-@editor_user_required
+@base_check_required
 def editorial_ordering(request, type_to_order, group_id=None):
     """
     Allows for drag and drop reordering of an editorialgroup
@@ -2249,12 +2383,23 @@ def editorial_ordering(request, type_to_order, group_id=None):
     :param group_id: EditorialGroup PK, optional
     :return: HttpRespons eobject
     """
+    if type_to_order == "sections":
+        operation_permissions.require_operation(request, "sections.reorder")
+        if request.method != "POST" or group_id is not None:
+            return HttpResponseBadRequest("Invalid section order request.")
+        return operation_permissions.reorder_objects(
+            request, submission_models.Section.objects.filter(journal=request.journal),
+            "section[]", "sequence",
+        )
+    return _legacy_editorial_ordering(request, type_to_order, group_id)
+
+
+@editor_user_required
+def _legacy_editorial_ordering(request, type_to_order, group_id=None):
+    require_journal_management(request)
     if type_to_order == "group":
         ids = request.POST.getlist("group[]")
         objects = models.EditorialGroup.objects.filter(journal=request.journal)
-    elif type_to_order == "sections":
-        ids = request.POST.getlist("section[]")
-        objects = submission_models.Section.objects.filter(journal=request.journal)
     else:
         group = get_object_or_404(
             models.EditorialGroup, pk=group_id, journal=request.journal
@@ -2410,6 +2555,7 @@ def manage_notifications(request, notification_id=None):
     return render(request, template, context)
 
 
+@journal_management_required
 @editor_user_required
 def email_templates(request):
     """
@@ -2430,109 +2576,82 @@ def email_templates(request):
     return render(request, template, context)
 
 
-@role_can_access("sections")
+@base_check_required
+@require_http_methods(["GET", "POST"])
+@transaction.atomic
 def section_list(request):
-    """
-    Displays a list of the journals sections.
-    :praram request: HttpRequest object
-    :return: HttpResponse
-    """
-    section_objects = submission_models.Section.objects.filter(
-        journal=request.journal,
-    )
+    """List sections, or explicitly delete an unused section in this journal."""
+    operation_permissions.require_operation(request, "sections.view")
+    section_objects = submission_models.Section.objects.filter(journal=request.journal)
 
-    if request.POST and "delete" in request.POST:
-        section_id = request.POST.get("delete")
-        section_to_delete = get_object_or_404(submission_models.Section, pk=section_id)
-
-        if section_to_delete.article_count():
-            messages.add_message(
-                request,
-                messages.WARNING,
-                _(
-                    "You cannot remove a section that contains articles. Remove articles"
-                    " from the section if you want to delete it."
-                ),
-            )
+    if request.method == "POST":
+        operation_permissions.require_operation(request, "sections.delete")
+        ids = request.POST.getlist("delete")
+        if len(ids) != 1 or not ids[0].isdigit():
+            return HttpResponseBadRequest("Invalid section.")
+        section_to_delete = get_object_or_404(section_objects.select_for_update(), pk=ids[0])
+        if (section_to_delete.article_count() or
+                submission_models.SubmissionConfiguration.objects.filter(
+                    default_section=section_to_delete,
+                ).exclude(journal=request.journal).exists()):
+            messages.add_message(request, messages.WARNING, _(
+                "You cannot remove a section that contains articles or is used by another journal."
+            ))
         else:
             section_to_delete.delete()
         return redirect(reverse("core_manager_sections"))
 
-    template = "core/manager/sections/section_list.html"
-    context = {
+    return render(request, "core/manager/sections/section_list.html", {
         "section_objects": section_objects,
-    }
-    return render(request, template, context)
+        "operation_access": operation_permissions.flags(request, "sections"),
+    })
 
 
-@role_can_access("sections")
+@base_check_required
+@require_http_methods(["GET", "POST"])
 @GET_language_override
 def manage_section(request, section_id=None):
-    """
-    Displays a list of sections, allows them to be added, edited and deleted.
-    :param request: HttpRequest object
-    :param section_id: Section object PK, optional
-    :return: HttpResponse object
-    """
-    with translation.override(request.override_language):
-        section = (
-            get_object_or_404(
-                submission_models.Section, pk=section_id, journal=request.journal
-            )
-            if section_id
-            else None
-        )
-        sections = submission_models.Section.objects.filter(journal=request.journal)
-
-        if section:
-            form = forms.SectionForm(instance=section, request=request)
-        else:
-            form = forms.SectionForm(request=request)
-
-        if request.POST:
-            if section:
-                form = forms.SectionForm(
-                    request.POST, instance=section, request=request
-                )
-            else:
-                form = forms.SectionForm(request.POST, request=request)
-
-            if form.is_valid():
-                form_section = form.save(commit=False)
-                form_section.journal = request.journal
-                form_section.save()
-                form.save_m2m()
-
-            return language_override_redirect(
-                request,
-                "core_manager_section",
-                {"section_id": section.pk if section else form_section.pk},
-            )
-
-        template = "core/manager/sections/manage_section.html"
-        context = {
-            "sections": sections,
-            "section": section,
-            "form": form,
-        }
-    return render(request, template, context)
-
-
-@role_can_access("sections")
-def section_articles(request, section_id):
-    """
-    Displays a list of articles in a given section.
-    """
-    section = get_object_or_404(
-        submission_models.Section,
-        pk=section_id,
-        journal=request.journal,
+    """Create or edit a section; changing its sequence requires Reorder."""
+    operation_permissions.require_operation(
+        request, "sections.edit" if section_id else "sections.create"
     )
-    template = "core/manager/sections/section_articles.html"
-    context = {
+    with translation.override(request.override_language):
+        sections = submission_models.Section.objects.filter(journal=request.journal)
+        section = get_object_or_404(sections, pk=section_id) if section_id else None
+        can_reorder = operation_permissions.can_operation(request, "sections.reorder")
+        if request.method == "POST" and not can_reorder and "sequence" in request.POST:
+            raise PermissionDenied("Section reordering is not permitted.")
+        form = forms.SectionForm(
+            request.POST if request.method == "POST" else None,
+            instance=section, request=request,
+        )
+        if not can_reorder:
+            form.fields.pop("sequence", None)
+        if request.method == "POST" and form.is_valid():
+            form_section = form.save(commit=False)
+            form_section.journal = request.journal
+            form_section.save()
+            form.save_m2m()
+            if operation_permissions.can_operation(request, "sections.edit"):
+                return language_override_redirect(
+                    request, "core_manager_section", {"section_id": form_section.pk}
+                )
+            return redirect(reverse("core_manager_sections"))
+
+        context = {"sections": sections, "section": section, "form": form}
+        return render(request, "core/manager/sections/manage_section.html", context)
+
+
+@base_check_required
+@require_http_methods(["GET"])
+def section_articles(request, section_id):
+    """Display articles for a section only in the current journal."""
+    operation_permissions.require_operation(request, "sections.view_articles")
+    section = get_object_or_404(submission_models.Section, pk=section_id, journal=request.journal)
+    return render(request, "core/manager/sections/section_articles.html", {
         "section": section,
-    }
-    return render(request, template, context)
+        "articles": section.article_set.filter(journal=request.journal),
+    })
 
 
 @editor_user_required
@@ -3127,7 +3246,9 @@ class BaseUserList(GenericFacetedListView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
 
-        roles = models.Role.objects.exclude(slug="reader")
+        roles = roles_for_journal(self.request.journal).exclude(slug="reader")
+        if not operation_permissions.can_manage_operations(self.request):
+            roles = roles.filter(journal__isnull=True)
         if not self.request.user.is_staff:
             roles = roles.exclude(slug="journal-manager")
         context["roles"] = roles
@@ -3150,6 +3271,12 @@ class BaseUserList(GenericFacetedListView):
             choices = [(None, "---------")]
             choices.extend([(n.journal.pk, n.value) for n in journal_names])
             accountrole_form.fields["journal"].widget.choices = choices
+        field = accountrole_form.fields["role"]
+        field.queryset = roles_for_journal(self.request.journal)
+        if not operation_permissions.can_manage_operations(self.request):
+            field.queryset = field.queryset.filter(journal__isnull=True)
+        if not self.request.user.is_staff:
+            field.queryset = field.queryset.exclude(slug="journal-manager")
         context["accountrole_form"] = accountrole_form
 
         return context
@@ -3159,6 +3286,7 @@ class BaseUserList(GenericFacetedListView):
             accountrole = core_models.AccountRole.objects.get(
                 pk=request.POST.get("remove_accountrole")
             )
+            require_membership_change(request, accountrole.role, accountrole.journal)
             message = (
                 f"{accountrole.role} role removed "
                 f"from {accountrole.user} in {accountrole.journal.name}."
@@ -3168,6 +3296,7 @@ class BaseUserList(GenericFacetedListView):
         elif "role" in request.POST:
             form = forms.AccountRoleForm(request.POST)
             if form.is_valid():
+                require_membership_change(request, form.cleaned_data["role"], form.cleaned_data["journal"])
                 accountrole = form.save()
                 message = (
                     f"{accountrole.role} role added "

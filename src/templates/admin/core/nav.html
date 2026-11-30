@@ -2,21 +2,40 @@
 {% load securitytags %}
 {% load i18n %}
 {% load hooks %}
+{% load editorial_workspace gold_operation_tags %}
 
 {% is_editor as editor %}
 {% is_senior_editor as senior_editor %}
 {% is_any_editor as any_editor %}
+{% can_manage_journal_settings as manage_journal %}
+{% editorial_sidebar as workspace_sidebar %}
+{% if workspace_sidebar %}
+    {% include "admin/elements/core/editorial_sidebar_style.html" %}
+{% endif %}
 
-<div class="off-canvas position-left reveal-for-large" id="offCanvas" data-off-canvas>
+<div class="off-canvas position-left reveal-for-large ua-admin-sidebar{% if workspace_sidebar %} gold-editorial-sidebar{% endif %}" id="offCanvas" data-off-canvas>
     <button class="close-button" aria-label="Close menu" type="button" data-close>
         <span aria-hidden="true">&times;</span>
     </button>
     <ul class="vertical menu">
-        <li class="title">
-            <a href="#">
-                <i class="fa fa-chevron-circle-down action-icon">&nbsp;</i> Janeway
-            </a>
+        <li class="title{% if request.user.is_authenticated %} gold-journal-title{% endif %}">
+            {% if request.user.is_authenticated %}
+                <a href="{% url 'website_index' %}" title="{{ request.journal.name }}">{{ request.journal.name }}</a>
+            {% else %}
+                <a href="#"><i class="fa fa-chevron-circle-down action-icon">&nbsp;</i> Janeway</a>
+            {% endif %}
         </li>
+        {% if request.user.is_authenticated %}
+            <li class="gold-sidebar-account" data-gold-sidebar-account>
+                <a href="{% url 'core_edit_profile' %}" class="gold-sidebar-profile">
+                    {% include "elements/avatar.html" with user=request.user tooltip="off" %}
+                    <span class="gold-sidebar-identity">
+                        <strong>{{ request.user.full_name|default:"My account" }}</strong>
+                        <small class="gold-sidebar-role">{% if request.active_role.name %}{{ request.active_role.name }}{% elif request.journal_roles %}{% for account_role in request.journal_roles %}{% if account_role.role.slug == request.active_role_slug %}{{ account_role.role.name }}{% endif %}{% endfor %}{% elif request.user.is_staff %}Journal Staff{% else %}Account{% endif %}</small>
+                    </span>
+                </a>
+            </li>
+        {% endif %}
         {% if journal_settings.general.switch_language %}
         <li class="subtitle">
             <a href="#">Switch Language</a>
@@ -43,10 +62,30 @@
         {% endif %}
         <li class="subtitle"><a href="#">Dashboards</a></li>
         <li>
-            <a href="{% url 'core_dashboard' %}">
+            <a href="{% url 'core_dashboard' %}"{% if not workspace_sidebar and main_workspace or not workspace_sidebar and request.resolver_match.url_name == "core_dashboard" %} aria-current="page"{% endif %}>
                 <i class="fa fa-tachometer">&nbsp;</i> Main
             </a>
         </li>
+        {% gold_can_operation "sections.view" as section_tools %}
+        {% gold_can_operation "licenses.view" as licence_tools %}
+        {% gold_can_operation "workflow_submission.view" as submission_tools %}
+        {% gold_can_operation "workflow_review.view" as review_tools %}
+        {% gold_can_operation "workflow_copyediting.view" as copyediting_tools %}
+        {% gold_can_operation "workflow_production.view" as production_tools %}
+        {% if request.journal %}
+            {% if section_tools or licence_tools or submission_tools or review_tools or copyediting_tools or production_tools or request.active_role.journal_id %}
+            <li><a href="{% url 'core_role_tools' %}"><i class="fa fa-wrench">&nbsp;</i> My Tools</a></li>
+            {% endif %}
+        {% endif %}
+        {% if request.active_role.journal_id %}
+            {% gold_granted_workflow_stages as custom_workflow_stages %}
+            {% if custom_workflow_stages %}
+                <li class="subtitle"><a href="{% url 'core_role_tools' %}">Journal Workflow</a></li>
+                {% for stage in custom_workflow_stages %}
+                    <li><a href="{{ stage.url }}"><i class="fa fa-angle-right">&nbsp;</i> {{ stage.label }}</a></li>
+                {% endfor %}
+            {% endif %}
+        {% endif %}
         {% if senior_editor %}
             <li>
                 <a href="{% url 'kanban' %}">
@@ -61,7 +100,12 @@
                 </a>
             </li>
         {% endif %}
-        {% if senior_editor %}
+        {% if workspace_sidebar %}
+            {% include "admin/elements/core/editorial_sidebar.html" %}
+        {% elif main_workspace %}
+            <li class="subtitle"><a href="#main-assignments">{{ workspace_label }}</a></li>
+            {% if can_oversee %}<li><a href="#main-workflow">Journal Workflow</a></li>{% endif %}
+        {% elif senior_editor %}
             <li class="subtitle">
                 <a href="#">Workflow</a>
             </li>
@@ -92,32 +136,7 @@
                 {% endif %}
             {% endfor %}
         {% endif %}
-        {% if senior_editor %}
-            <li class="subtitle">
-                <a href="#">Back Content</a>
-            </li>
-            <li>
-                <a href="{% url 'manage_issues' %}">
-                    <i class="fa fa-folder-open">&nbsp;</i> Issues
-                </a>
-            </li>
-            <li>
-                <a href="{% url 'manage_archive' %}">
-                    <i class="fa fa-file">&nbsp;</i> Published Articles
-                </a>
-            </li>
-            <li>
-                <a href="{% url 'manage_rejected_archived_archive' %}">
-                    <i class="fa fa-archive">&nbsp;</i> Archived Articles
-                </a>
-            </li>
-            <li>
-                <a href="{% url 'publication_schedule' %}">
-                    <i class="fa fa-calendar">&nbsp;</i> Publication Schedule
-                </a>
-            </li>
-        {% endif %}
-        {% if request.user.is_staff or editor %}
+        {% if request.user.is_staff or senior_editor or manage_journal %}
             <li class="subtitle">
                 <a href="#">Staff</a>
             </li>
@@ -126,6 +145,12 @@
                     <i class="fa fa-lock">&nbsp;</i> Manager
                 </a>
             </li>
+        {% endif %}
+        {% if request.active_role_slug == "editor-in-chief" and request.journal %}
+            {% url 'featured_articles_setup' as editor_note_url %}
+            {% if editor_note_url %}<li><a href="{{ editor_note_url }}"><i class="fa fa-pencil">&nbsp;</i> {% trans "Editor's Notes" %}</a></li>{% endif %}
+        {% endif %}
+        {% if request.user.is_staff or editor %}
             <li>
                 <a href="{% url 'core_plugin_list' %}">
                     <i class="fa fa-plug">&nbsp;</i> Plugins
@@ -134,11 +159,13 @@
             {% hook 'journal_editor_nav_block' %}
         {% endif %}
         {% if request.user.is_staff %}
+            {% if not workspace_sidebar.can_oversee %}
             <li>
                 <a href="{% url 'core_journal_workflow' %}">
-                    <i class="fa fa-code-fork">&nbsp;</i> Workflow
+                    <i class="fa fa-code-fork">&nbsp;</i> {% if workspace_sidebar or main_workspace %}Edit Workflow{% else %}Workflow{% endif %}
                 </a>
             </li>
+            {% endif %}
             {% hook 'journal_admin_nav_block' %}
         {% endif %}
         <li class="subtitle">
@@ -149,33 +176,70 @@
 
 <div class="off-canvas-content" data-off-canvas-content>
 
-    <header class="main-header" role="banner">
-        <div class="row expanded">
-            <div class="small-3 columns hide-for-large">
-                <button type="button" class="button hide-for-large" data-toggle="offCanvas"><img
-                        src="{% static "admin/img/icons/menu-toggle.svg" %}" alt="Menu"> Menu
-                </button>
-                &nbsp;
-            </div>
-            <div class="small-6 large-10 columns show-for-large">
-                <h1><a href="{% url 'website_index' %}">{{ request.journal.name }}</a></h1>
-            </div>
-            <div class="small-6 columns text-center show-for-medium-only">
-                <h1><a href="{% url 'website_index' %}">{{ request.journal.code }}</a></h1>
-            </div>
-            <div class="small-6 columns text-center show-for-small-only">
-                <h1><a href="{% url 'website_index' %}">{{ request.journal.code }}</a></h1>
-            </div>
-            <div class="small-3 large-2 columns text-right">
-                {% if request.user.is_authenticated %}
-                <div class="profile">
-                    <a class="float-right" data-toggle="profile-dropdown">
-                        {% include "elements/avatar.html" with user=request.user tooltip="off" %}
-                    </a>
-                </div>
+    <header class="main-header ua-admin-topbar{% if request.user.is_authenticated %} gold-workspace-topbar{% endif %}" role="banner">
+        {% if request.user.is_authenticated %}
+        <div class="gold-topbar-inner" data-gold-workspace-topbar="v1">
+            <button type="button" class="button hide-for-large gold-mobile-menu" data-toggle="offCanvas" aria-label="Open navigation">
+                <img src="{% static 'admin/img/icons/menu-toggle.svg' %}" alt=""> Menu
+            </button>
+            {% if any_editor and not request.active_role.journal_id %}
+                <form method="get" action="{% url 'core_active_submissions' %}" class="gold-global-search" role="search">
+                    <input type="search" name="q" maxlength="100" aria-label="Search active submissions" placeholder="Search manuscripts…" value="{% if request.resolver_match.url_name == 'core_active_submissions' %}{{ request.GET.q|default:'' }}{% endif %}">
+                    <button type="submit" class="gold-search-submit">Search</button>
+                </form>
+            {% elif main_workspace and task_role %}
+                <form method="get" action="{% url 'core_dashboard' %}#main-articles" class="gold-global-search" role="search">
+                    {% for key,value in query_params %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+                    <input type="hidden" name="size" value="{{ page_size }}">
+                    <input type="hidden" name="sort" value="{{ sort_key }}">
+                    <input type="hidden" name="direction" value="{{ sort_direction }}">
+                    <input type="search" name="q" maxlength="100" aria-label="Search this assignment queue" placeholder="Search this queue…" value="{{ search_query }}">
+                    <button type="submit" class="gold-search-submit">Search</button>
+                </form>
+            {% else %}
+                <a class="gold-header-journal" href="{% url 'website_index' %}">{{ request.journal.name }}</a>
+            {% endif %}
+            <div class="gold-top-actions">
+                {% if request.journal_roles %}
+                    <form class="gold-role-switch" method="post" action="{% url 'core_dashboard' %}">
+                        {% csrf_token %}
+                        <input type="hidden" name="next" value="{% url 'core_dashboard' %}">
+                        <label for="gold-active-role">Active role</label>
+                        <select id="gold-active-role" aria-label="Active role" onchange="if (this.value) { this.form.action = this.value; this.form.submit(); }">
+                            {% for account_role in request.journal_roles %}
+                                <option value="{% url 'core_switch_active_role' account_role.role.slug %}"{% if account_role.role.slug == request.active_role_slug %} selected{% endif %}>{{ account_role.role.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </form>
+                {% elif request.user.is_staff %}
+                    <span class="gold-current-role">Journal Staff</span>
+                {% endif %}
+                {% if workspace_sidebar %}
+                    <details class="gold-task-alerts">
+                        <summary>Needs attention</summary>
+                        <div class="gold-alert-panel">
+                            <h3>My Assignments</h3>
+                            {% for queue in workspace_sidebar.personal_attention %}
+                                <a href="{{ queue.url }}"><span>{{ queue.label }}</span><strong>{{ queue.count }}</strong></a>
+                            {% endfor %}
+                            {% if workspace_sidebar.can_oversee %}
+                                <h3>Journal Workflow</h3>
+                                {% for queue in workspace_sidebar.journal_attention %}
+                                    <a href="{{ queue.url }}"><span>{{ queue.label }}</span><strong>{{ queue.count }}</strong></a>
+                                {% endfor %}
+                            {% endif %}
+                        </div>
+                    </details>
+                {% endif %}
+                <div class="gold-profile-control">
+                    <div class="profile">
+                        <button type="button" class="gold-profile-toggle" data-toggle="profile-dropdown" aria-label="Open account menu">
+                            {% include "elements/avatar.html" with user=request.user tooltip="off" %}
+                        </button>
+                    </div>
                 <div class="dropdown-pane bottom" id="profile-dropdown" data-dropdown data-close-on-click="true">
                     <ul class="menu vertical">
-                        {% if not journal_settings.general.disable_journal_submission %}
+                        {% if not request.active_role.journal_id and not journal_settings.general.disable_journal_submission %}
                         <li><a href="{% url 'submission_start' %}">Submit</a></li>
                         {% endif %}
                         <li><a href="{% url 'core_edit_profile' %}">Profile</a></li>
@@ -213,7 +277,19 @@
                         <li><a href="{% url 'core_logout' %}">Logout</a></li>
                     </ul>
                 </div>
-                {% endif %}
+
+                </div>
             </div>
         </div>
+        {% else %}
+        <div class="row expanded">
+            <div class="small-3 columns hide-for-large">
+                <button type="button" class="button hide-for-large" data-toggle="offCanvas"><img
+                         src="{% static 'admin/img/icons/menu-toggle.svg' %}" alt="Menu"> Menu</button>
+            </div>
+            <div class="small-9 large-12 columns">
+                <h1><a href="{% url 'website_index' %}">{{ request.journal.name }}</a></h1>
+            </div>
+        </div>
+        {% endif %}
     </header>

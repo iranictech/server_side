@@ -1,6 +1,6 @@
 {% extends "admin/core/base.html" %}
 {% load static %}
-{% load next_url %}
+{% load next_url gold_operation_tags %}
 
 
 {% block title %}{{ role.name }}{% endblock title %}
@@ -16,34 +16,14 @@
 
 {% block body %}
 
-{% if can_manage_role_permissions %}
+{% gold_can_manage_operations as manage_operations %}
+{% if manage_operations and role.slug == 'editor-in-chief' %}
 <div class="large-12 columns">
     <div class="box">
-        <div class="title-area">
-            <h2>Role Permissions</h2>
-        </div>
+        <div class="title-area"><h2>Role Permissions</h2></div>
         <div class="content">
-            <p>Configure permissions for the {{ role.name }} role in this journal.</p>
-
-            <form method="post"
-                  action="{% url 'core_manager_role_permissions' role.slug %}">
-                {% csrf_token %}
-
-                {% for permission in role_permissions %}
-                <div style="margin-bottom: 15px;">
-                    <label>
-                        <input type="checkbox"
-                               name="{{ permission.name }}"
-                               {% if permission.enabled %}checked{% endif %}>
-                        <strong>{{ permission.label }}</strong>
-                    </label>
-                </div>
-                {% endfor %}
-
-                <button type="submit" class="button success">
-                    Save Permissions
-                </button>
-            </form>
+            <p>Manage independent Sections and Licences permissions for this role.</p>
+            <a class="button" href="{% url 'core_manager_role_operations' %}">Operation Permissions</a>
         </div>
     </div>
 </div>
@@ -86,8 +66,7 @@
                                 <td>{{ assignment.average_score|default_if_none:'--' }}</td>
                             {% endif %}
                             <td><a class="tiny success button" href="{% url 'core_user_history' assignment.user.pk %}">View History</a></td>
-                            <td><a class="tiny alert button"
-                                               href="{% url 'core_manager_role_action' role.slug assignment.user.id 'remove' %}">Remove Role</a></td>
+                            <td>{% if role.journal_id %}{% if manage_operations %}<a href="{% url 'core_manager_role_operations' %}?role_id={{ role.pk }}">Manage membership</a>{% endif %}{% elif role.slug != "journal-manager" or request.user.is_staff %}<form action="{% url 'core_manager_role_action' role.slug assignment.user.id 'remove' %}" method="post">{% csrf_token %}<button class="tiny alert button" type="submit">Remove Role</button></form>{% endif %}</td>
                             <td>
                               <a
                                 href="{% url_with_return 'core_user_edit' assignment.user.pk %}"

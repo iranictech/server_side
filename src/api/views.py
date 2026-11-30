@@ -5,6 +5,7 @@ import json
 import re
 
 from django.http import HttpResponse
+from django.core.exceptions import PermissionDenied
 from django.shortcuts import render
 from django.utils import timezone
 from django.db.models import Q
@@ -18,6 +19,9 @@ from core import models as core_models
 from submission import models as submission_models
 from journal import models as journal_models
 from repository import models as repository_models
+
+from security.journal_management import require_manager_role_change, require_protected_account_admin
+from core.gold_custom_roles import require_membership_change
 
 
 @api_view(["GET"])
@@ -40,6 +44,14 @@ class AccountViewSet(viewsets.ModelViewSet):
 
     permission_classes = [api_permissions.IsEditor | api_permissions.IsSectionEditor]
     serializer_class = serializers.AccountSerializer
+
+    def perform_update(self, serializer):
+        require_protected_account_admin(self.request.user, serializer.instance, self.request)
+        super().perform_update(serializer)
+
+    def perform_destroy(self, instance):
+        require_protected_account_admin(self.request.user, instance, self.request)
+        super().perform_destroy(instance)
 
     def get_queryset(self):
         """
@@ -69,6 +81,34 @@ class AccountRoleViewSet(viewsets.ModelViewSet):
 
     queryset = core_models.AccountRole.objects.filter()
     serializer_class = serializers.AccountRoleSerializer
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        if not self.request.user.is_staff:
+            journal = getattr(self.request, "journal", None)
+            return qs.filter(journal=journal) if journal is not None else qs.none()
+        journal = getattr(self.request, "journal", None)
+        return qs.filter(journal=journal) if journal is not None else qs
+
+    def perform_create(self, serializer):
+        role = serializer.validated_data["role"]
+        journal = serializer.validated_data["journal"]
+        require_membership_change(self.request, role, journal)
+        super().perform_create(serializer)
+
+    def perform_update(self, serializer):
+        instance = serializer.instance
+        require_membership_change(self.request, instance.role, instance.journal)
+        role = serializer.validated_data.get("role", instance.role)
+        journal = serializer.validated_data.get("journal", instance.journal)
+        require_membership_change(self.request, role, journal)
+        if journal != instance.journal:
+            raise PermissionDenied("Membership journal cannot be changed.")
+        super().perform_update(serializer)
+
+    def perform_destroy(self, instance):
+        require_membership_change(self.request, instance.role, instance.journal)
+        super().perform_destroy(instance)
 
 
 class JournalViewSet(viewsets.ModelViewSet):

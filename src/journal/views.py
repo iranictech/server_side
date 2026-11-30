@@ -64,6 +64,8 @@ from utils.logger import get_logger
 from events import logic as event_logic
 from typesetting import models as typesetting_models
 
+from security.journal_management import journal_management_required
+
 logger = get_logger(__name__)
 
 
@@ -111,6 +113,7 @@ def home(request):
     return render(request, template, context)
 
 
+@journal_management_required
 @editor_user_required
 def journal_footer_settings(request):
     if not request.journal or not (
@@ -2244,6 +2247,10 @@ def sitemap(request, issue_id=None):
 
 @decorators.frontend_enabled
 def search(request):
+    # GOLD_SEARCH_UA_V1: scoped search upgrade; other journals unchanged.
+    if getattr(request, "journal", None) and request.journal.code == "ua":
+        from journal.gold_search import gold_search
+        return gold_search(request)
     if settings.ENABLE_FULL_TEXT_SEARCH:
         return full_text_search(request)
     else:

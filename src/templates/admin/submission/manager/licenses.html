@@ -30,12 +30,12 @@
                             {% csrf_token %}
                             {% for license in licenses %}
                                 <li class="list-group-item" id="order-{{ license.pk }}">
-                                    <i class="fa fa-arrows">&nbsp;</i>
+                                    {% if operation_access.reorder %}<i class="fa fa-arrows">&nbsp;</i>{% endif %}
                                     {{ license.name }}
                                     <div class="float-right">
-                                        <a href="{% url 'submission_licenses_id' license.pk %}" class="tiny warning button"><i
-                                                class="fa fa-edit"></i></a>
-                                        {% if request.user.is_staff %}
+                                        {% if operation_access.edit %}<a href="{% url 'submission_licenses_id' license.pk %}" class="tiny warning button"><i
+                                                class="fa fa-edit"></i></a>{% endif %}
+                                        {% if operation_access.delete %}
                                         <a href="{% url 'submission_delete_license' license.pk %}" class="tiny alert button"><i
                                                 class="fa fa-trash"></i></a>
                                         {% endif %}
@@ -47,7 +47,7 @@
                     </form>
                 </div>
             </div>
-            <div class="large-6 columns">
+            {% if form %}<div class="large-6 columns">
                 <div class="title-area">
                     {% if license %}
                     <h2>Edit {{ license.name }}</h2>
@@ -63,7 +63,7 @@
                         <button class="success button" name="save">Save Field</button>
                     </form>
                 </div>
-            </div>
+            </div>{% endif %}
         </div>
     </div>
 {% endblock %}
@@ -72,6 +72,7 @@
 <script src="{% static "admin/js/csrf.js" %}"></script>
 <script type="text/javascript" src="{% static "common/js/jq-ui.min.js" %}"></script>
 <script>
+    {% if operation_access.reorder %}
     $( "#sortable" ).sortable({
         update: function (event, ui) {
             var data = $(this).sortable('serialize');
@@ -85,5 +86,6 @@
         }
     });
     $( "#sortable" ).disableSelection();
+    {% endif %}
 </script>
 {% endblock js %} 

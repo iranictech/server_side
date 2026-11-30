@@ -1,4 +1,5 @@
 {% extends "admin/core/base.html" %}
+{% load securitytags gold_role_matrix_tags gold_operation_tags %}
 
 
 {% block title %}Manager{% endblock title %}
@@ -12,24 +13,29 @@
 
 
 {% block body %}
+    {% can_manage_journal_settings as manage_journal %}
     <section>
     <div class="row expanded" data-equalizer>
         <div class="large-3 columns end">
             <div class="box" data-equalizer-watch>
+                {% if manage_journal %}
 							  <div class="title-area">
                     <h2>Journal Settings</h2>
                 </div>
                 <div class="content">
                     <div class="button-group stacked">
-                        <a class="button" href="{% url 'core_edit_settings_group' "journal" %}">General</a>
-                        <a class="button" href="{% url 'home_settings_index' %}">Home Page</a>
-                        <a class="button" href="{% url 'journal_footer_settings' %}">Footer Settings</a>
-                        <a class="button" href="{% url 'core_edit_settings_group' "images" %}">Images</a>
-                        <a class="button" href="{% url 'core_edit_settings_group' "styling" %}">Styling</a>
-                        <a class="button" href="{% url 'core_settings_index' %}">All Settings</a>
+                        <a class="button"
+                           href="{% url 'core_edit_settings_group' 'journal' %}">
+                            Journal Settings
+                        </a>
+                        <a class="button"
+                           href="{% url 'core_settings_index' %}">
+                            All Settings (Advanced)
+                        </a>
                     </div>
                 </div>
 
+                {% endif %}
                 <div class="title-area">
                     <h2>Review</h2>
                 </div>
@@ -70,6 +76,7 @@
                         <a class="button" href="{% url 'core_edit_settings_group' "proofing" %}">Proofing Settings</a>
                     </div>
                 </div>
+                {% if manage_journal %}
                 <div class="title-area">
                     <h2>Content</h2>
                 </div>
@@ -92,6 +99,7 @@
                         <a class="button" href="{% url 'core_manager_news' %}">News Manager</a>
                     </div>
                 </div>
+                {% endif %}
             </div>
         </div>
 
@@ -99,15 +107,25 @@
         <div class="large-3 columns end">
             <div class="box" data-equalizer-watch>
                 <div class="title-area">
-                    <h2>Articles &amp; Issues</h2>
+                    <h2>Article Settings</h2>
                 </div>
                 <div class="content">
                     <div class="button-group stacked">
                         <a class="button" href="{% url 'core_edit_settings_group' 'article' %}">Article Display</a>
                         <a class="button" href="{% url 'core_article_images' %}">Article Images Manager</a>
+                        {% gold_can_operation "sections.view" as show_sections %}{% if show_sections %}<a class="button" href="{% url 'core_manager_sections' %}">Sections (Article Types)</a>{% endif %}
+                        {% gold_can_operation "licenses.view" as show_licenses %}{% if show_licenses %}<a class="button" href="{% url 'submission_licenses' %}">Licence Manager</a>{% endif %}
+                    </div>
+                </div>
+                <div class="title-area">
+                    <h2>Publication &amp; Archive</h2>
+                </div>
+                <div class="content">
+                    <div class="button-group stacked">
                         <a class="button" href="{% url 'manage_issues' %}">Issue Manager</a>
-                        <a class="button" href="{% url 'core_manager_sections' %}">Sections (Article Types)</a>
-                        <a class="button" href="{% url 'submission_licenses' %}">Licence Manager</a>
+                        <a class="button" href="{% url 'manage_archive' %}">Published Articles</a>
+                        <a class="button" href="{% url 'manage_rejected_archived_archive' %}">Rejected &amp; Archived</a>
+                        <a class="button" href="{% url 'publication_schedule' %}">Publication Schedule</a>
                     </div>
                 </div>
                 <div class="title-area">
@@ -130,12 +148,15 @@
                         <a class="button" href="{% url 'core_manager_users' %}">Enrolled Users</a>
                         <a class="button" href="{% url 'core_manager_enrol_users' %}">Enrol Users</a>
                         <a class="button" href="{% url 'core_manager_roles' %}">Roles</a>
+                        {% gold_can_manage_operations as role_matrix_available %}
+                        {% if role_matrix_available %}<a class="button" href="{% url 'core_manager_role_workflow' %}">Role Permissions</a>{% endif %}
                         {% if request.user.is_staff %}<a class="button" href="{% url 'core_manager_inactive_users' %}">Inactive Users</a>{% endif %}
                         {% if request.user.is_staff %}<a class="button" href="{% url 'core_logged_in_users' %}">Authenticated Users</a>{% endif %}
                     </div>
                 </div>
             </div>
         </div>
+        {% if manage_journal %}
         <div class="large-3 columns end">
             <div class="box" data-equalizer-watch>
                 <div class="title-area">
@@ -143,7 +164,7 @@
                 </div>
                 <div class="content">
                     <div class="button-group stacked">
-                        <a class="button" href="{% url 'core_flush_cache' %}">Clear Cache</a>
+                        {% if request.user.is_staff %}<a class="button" href="{% url 'core_flush_cache' %}">Clear Cache</a>{% endif %}
                         <a class="button" href="{% url 'cron_reminders' %}">Scheduled Reminders</a>
                         <a class="button" href="{% url 'core_email_templates' %}">Email Templates</a>
                         <a class="button" href="{% url 'cron_readers' %}">Publication Notifications (Readers)</a>
@@ -151,6 +172,7 @@
                 </div>
             </div>
         </div>
+        {% endif %}
     </div>
     <div class="row expanded">
         <div class="large-12 columns">

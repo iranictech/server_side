@@ -69,7 +69,15 @@
                 $.ajax({
                     data: data,
                     type: 'POST',
-                    url: '{% url 'core_order_workflow_elements' %}'
+                    url: '{% url 'core_order_workflow_elements' %}',
+                    success: function () {
+                        // Refresh the main Journal Workflow menu in its saved order.
+                        window.location.reload();
+                    },
+                    error: function () {
+                        alert("The workflow order could not be saved. The current order will be reloaded.");
+                        window.location.reload();
+                    }
                 });
             }
         });

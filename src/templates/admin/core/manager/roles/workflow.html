@@ -1,0 +1,81 @@
+{% extends "admin/core/base.html" %}
+{% load i18n gold_operation_tags %}
+{% block title %}{% trans "Role Permissions — Stage Matrix" %}{% endblock %}
+{% block title-section %}{% trans "Roles" %}{% endblock %}
+{% block title-sub %}{% trans "Workflow permissions" %}{% endblock %}
+{% block breadcrumbs %}
+    {{ block.super }}
+    <li><a href="{% url 'core_manager_index' %}">{% trans "Manager" %}</a></li>
+    <li><a href="{% url 'core_manager_roles' %}">{% trans "Roles" %}</a></li>
+    <li>{% trans "Workflow permissions" %}</li>
+{% endblock %}
+{% block body %}
+<div class="large-12 columns">
+    <div class="box">
+        <div class="title-area">
+            <h2>{% trans "Role Permissions — Stage Matrix" %}</h2>
+            {% gold_can_manage_operations as manage_operations %}
+            {% if manage_operations %}<a href="{% url 'core_manager_role_operations' %}" class="button">Operation Permissions</a>{% endif %}
+            <a href="{% url 'core_manager_roles' %}" class="button secondary">{% trans "Back to roles" %}</a>
+        </div>
+        <div class="content">
+            <p><strong>{% trans "DRAFT POLICY — saved stage settings do not change existing operational access." %}</strong></p>
+            <p>{% trans "Configure the proposed stages for this journal. Press Staff and Journal Manager are protected. Scope and article/task checks remain separate. Unconfigured rows show proposals, not active permissions." %}</p>
+            <table class="table scroll">
+                <thead><tr>
+                    <th scope="col">{% trans "Role" %}</th>
+                    <th scope="col">{% trans "Permission Level" %}</th><th scope="col">{% trans "Scope" %}</th>
+                    {% for stage in stage_labels %}<th scope="col">{{ stage }}</th>{% endfor %}
+                    <th scope="col">{% trans "Actions" %}</th>
+                </tr></thead>
+                <tbody>
+                {% for row in rows %}
+                    <tr>
+                        <th scope="row">{{ row.name }}</th>
+                        <td>{{ row.level }}</td><td>{{ row.scope }}</td>
+                        {% for stage in row.stages %}
+                            <td>
+                            {% if stage.allowed %}
+                                <input type="checkbox" name="stages" value="{{ stage.slug }}"
+                                       form="role-stage-{{ row.role.pk }}"
+                                       aria-label="{{ row.name }} — {{ stage.label }}"
+                                       {% if stage.checked %}checked{% endif %}
+                                       {% if not stage.editable %}disabled{% endif %}>
+                            {% else %}
+                                <span title="{% trans 'Outside role profile' %}">—</span>
+                            {% endif %}
+                            </td>
+                        {% endfor %}
+                        <td>
+                            {% if row.conflict %}
+                                {% trans "Conflict: audit required" %}
+                            {% elif not row.registered %}
+                                {% trans "Awaiting role registration" %}
+                            {% elif row.can_edit %}
+                                <form id="role-stage-{{ row.role.pk }}" method="post">
+                                    {% if row.configured %}<small>Saved draft</small>{% else %}<small>Proposed (not saved)</small>{% endif %}
+                                    {% csrf_token %}
+                                    <input type="hidden" name="role_id" value="{{ row.role.pk }}">
+                                    {% if row.can_delegate %}
+                                        <label>{% trans "Delegate role management to Editor-in-Chief" %}
+                                            <select name="delegation">
+                                                <option value="no" {% if not row.delegated %}selected{% endif %}>{% trans "No" %}</option>
+                                                <option value="yes" {% if row.delegated %}selected{% endif %}>{% trans "Yes" %}</option>
+                                            </select>
+                                        </label>
+                                    {% endif %}
+                                    <button type="submit" class="button tiny success">{% trans "Save stages" %}</button>
+                                </form>
+                            {% else %}
+                                <span>{% trans "Read only" %}</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+            <p>{% trans "A dash means outside the proposed role profile. Disabled controls are read-only. Journal Staff is based on existing system staff authority, not a journal enrolment. All existing operational and settings permissions are unchanged." %}</p>
+        </div>
+    </div>
+</div>
+{% endblock body %}
