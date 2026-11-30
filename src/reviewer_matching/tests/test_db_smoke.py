@@ -1,3 +1,5 @@
+import os
+
 from django.db import connection
 from django.test import TestCase
 
@@ -9,8 +11,28 @@ from submission.models import Article
 class ReviewerMatchingDatabaseSmokeTests(TestCase):
     """Ensure the test schema supports Janeway's core models."""
 
+    def _assert_disposable_database(self):
+        actual = str(connection.settings_dict["NAME"])
+        if connection.vendor == "sqlite":
+            # The Django test runner must use an in-memory database.
+            self.assertIn("memory", actual.lower())
+            return
+
+        # The PostgreSQL matrix runs exclusively against a disposable
+        # GitHub-hosted service. Fail closed for other database targets.
+        self.assertEqual(connection.vendor, "postgresql")
+        self.assertEqual(os.environ.get("GITHUB_ACTIONS"), "true")
+        self.assertEqual(os.environ.get("DB_VENDOR"), "postgres")
+        self.assertEqual(actual, "gold_ci_test")
+        self.assertEqual(connection.settings_dict["HOST"], "127.0.0.1")
+        self.assertEqual(str(connection.settings_dict["PORT"]), "5432")
+        self.assertEqual(connection.settings_dict["USER"], "gold_ci")
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT current_database(), current_user")
+            self.assertEqual(cursor.fetchone(), ("gold_ci_test", "gold_ci"))
+
     def test_models_can_be_queried(self):
-        self.assertEqual(connection.vendor, "sqlite")
+        self._assert_disposable_database()
 
         tables = set(connection.introspection.table_names())
 
@@ -26,10 +48,4 @@ class ReviewerMatchingDatabaseSmokeTests(TestCase):
                 self.assertIsInstance(count, int)
 
     def test_database_is_not_production(self):
-        self.assertEqual(connection.vendor, "sqlite")
-
-        actual = str(connection.settings_dict["NAME"])
-
-        # The Django SQLite test runner normally uses an
-        # in-memory test database rather than the development DB.
-        self.assertIn("memory", actual.lower())
+        self._assert_disposable_database()
