@@ -34,9 +34,17 @@ jobs:
     env:
       DB_VENDOR: sqlite
     steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
+      - name: Checkout exact source without legacy submodules
+        # The audited backend excludes the old Texture gitlink; checkout's
+        # credential cleanup invokes submodule foreach even when disabled.
+        # This public repository needs no checkout credentials.
+        run: |
+          set -euo pipefail
+          git init .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git -c protocol.version=2 fetch --no-tags --no-recurse-submodules --depth=1 origin "$GITHUB_SHA"
+          git -c submodule.recurse=false checkout --detach --no-recurse-submodules FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -97,9 +105,17 @@ jobs:
       DB_HOST: 127.0.0.1
       DB_PORT: '5432'
     steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
+      - name: Checkout exact source without legacy submodules
+        # The audited backend excludes the old Texture gitlink; checkout's
+        # credential cleanup invokes submodule foreach even when disabled.
+        # This public repository needs no checkout credentials.
+        run: |
+          set -euo pipefail
+          git init .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git -c protocol.version=2 fetch --no-tags --no-recurse-submodules --depth=1 origin "$GITHUB_SHA"
+          git -c submodule.recurse=false checkout --detach --no-recurse-submodules FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -154,9 +170,17 @@ jobs:
       DB_HOST: 127.0.0.1
       DB_PORT: '5432'
     steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
+      - name: Checkout exact source without legacy submodules
+        # The audited backend excludes the old Texture gitlink; checkout's
+        # credential cleanup invokes submodule foreach even when disabled.
+        # This public repository needs no checkout credentials.
+        run: |
+          set -euo pipefail
+          git init .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git -c protocol.version=2 fetch --no-tags --no-recurse-submodules --depth=1 origin "$GITHUB_SHA"
+          git -c submodule.recurse=false checkout --detach --no-recurse-submodules FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -186,9 +210,17 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
+      - name: Checkout exact source without legacy submodules
+        # The audited backend excludes the old Texture gitlink; checkout's
+        # credential cleanup invokes submodule foreach even when disabled.
+        # This public repository needs no checkout credentials.
+        run: |
+          set -euo pipefail
+          git init .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git -c protocol.version=2 fetch --no-tags --no-recurse-submodules --depth=1 origin "$GITHUB_SHA"
+          git -c submodule.recurse=false checkout --detach --no-recurse-submodules FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
