@@ -245,3 +245,94 @@ jobs:
               raise SystemExit(f"Quality gate failed: {bad}")
           print("All required CI jobs passed.")
           PY
+
+  delivery:
+    name: CD / package validated commit
+    # Never publish a PR merge ref or a failed test result.
+    if: >-
+      github.event_name != 'pull_request' &&
+      (startsWith(github.ref, 'refs/heads/audit/gold-') ||
+       github.ref == 'refs/heads/feature/journal-role-permissions' ||
+       github.ref == 'refs/heads/main')
+    needs: [gate]
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout the exact validated commit
+        run: |
+          set -euo pipefail
+          git init .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git -c protocol.version=2 fetch --no-tags --no-recurse-submodules --depth=1 origin "$GITHUB_SHA"
+          git -c submodule.recurse=false checkout --detach --no-recurse-submodules FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test staging receiver contract
+        run: python .github/gold-cd/test_receiver.py
+      - name: Create release artifact
+        run: bash .github/gold-cd/package.sh "$RUNNER_TEMP/gold-release"
+      - name: Publish immutable release candidate
+        uses: actions/upload-artifact@v4
+        with:
+          name: gold-release-${{ github.sha }}
+          path: ${{ runner.temp }}/gold-release/
+          if-no-files-found: error
+          retention-days: 30
+
+  deliver_staging:
+    name: CD / deliver to isolated staging
+    # Opt-in repository variable AND environment-specific credentials.
+    # No secrets are exposed to pull_request or to arbitrary audit branches.
+    if: >-
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/feature/journal-role-permissions' &&
+      vars.GOLD_STAGING_ENABLED == 'true'
+    needs: [delivery]
+    runs-on: ubuntu-22.04
+    environment: gold-staging
+    timeout-minutes: 15
+    concurrency:
+      group: gold-staging-delivery
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: gold-release-${{ github.sha }}
+          path: release
+      - name: Verify checksum and send to restricted receiver
+        shell: bash
+        env:
+          SSH_HOST: ${{ secrets.GOLD_STAGING_HOST }}
+          SSH_USER: ${{ secrets.GOLD_STAGING_USER }}
+          SSH_KEY: ${{ secrets.GOLD_STAGING_SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.GOLD_STAGING_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$SSH_HOST" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ ]]
+          [[ "$SSH_USER" =~ ^[a-z_][a-z0-9_-]*$ ]]
+          [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test -n "$SSH_KEY" && test -n "$SSH_KNOWN_HOSTS"
+          dir="$(mktemp -d)"
+          trap 'rm -rf "$dir"' EXIT
+          printf '%s\n' "$SSH_KEY" > "$dir/key"
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > "$dir/known_hosts"
+          cd release
+          sha256sum --check SHA256SUMS
+          archive="janeway-$GITHUB_SHA.tar.gz"
+          digest="$(sha256sum "$archive" | cut -d' ' -f1)"
+          python3 - "$digest" <<'PY'
+          import json, os, sys
+          data = json.load(open("release.json"))
+          assert data["commit"] == os.environ["GITHUB_SHA"]
+          assert data["workflow_run"] == os.environ["GITHUB_RUN_ID"]
+          assert data["archive_sha256"] == sys.argv[1]
+          PY
+          ssh -T -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            -o IdentitiesOnly=yes -o ConnectTimeout=15 \
+            -o UserKnownHostsFile="$dir/known_hosts" \
+            -i "$dir/key" -- "$SSH_USER@$SSH_HOST" \
+            "gold-receive $GITHUB_SHA $digest" < "$archive" | tee "$dir/receipt"
+          grep -Fx "STAGING CANDIDATE READY $GITHUB_SHA $digest" "$dir/receipt"
