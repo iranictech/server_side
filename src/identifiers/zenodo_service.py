@@ -6,6 +6,7 @@ No remote requests, DOI assignments, or database writes.
 """
 
 from dataclasses import dataclass
+from typing import Optional
 
 from identifiers.models import Identifier
 from identifiers.zenodo_models import ZenodoDeposit
@@ -17,7 +18,7 @@ class ZenodoPreflightResult:
     reason: str
     article_id: int
     existing_dois: tuple
-    existing_deposition_id: int | None = None
+    existing_deposition_id: Optional[int] = None
 
 
 def check_zenodo_eligibility(article, *, is_sandbox=True):
@@ -33,8 +34,10 @@ def check_zenodo_eligibility(article, *, is_sandbox=True):
 
     if article.journal_id is None:
         return ZenodoPreflightResult(
-            False, "Article has no journal",
-            article.pk, (),
+            False,
+            "Article has no journal",
+            article.pk,
+            (),
         )
 
     # Include disabled identifiers: a DOI must never be
@@ -43,15 +46,17 @@ def check_zenodo_eligibility(article, *, is_sandbox=True):
         Identifier.objects.filter(
             article_id=article.pk,
             id_type="doi",
-        ).order_by("pk").values_list(
-            "identifier", flat=True
         )
+        .order_by("pk")
+        .values_list("identifier", flat=True)
     )
 
     if dois:
         return ZenodoPreflightResult(
-            False, "Article already has a DOI",
-            article.pk, dois,
+            False,
+            "Article already has a DOI",
+            article.pk,
+            dois,
         )
 
     existing = ZenodoDeposit.objects.filter(

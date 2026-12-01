@@ -17,8 +17,10 @@ class NewsViewsTest(TestCase):
         cls.content_type = ContentType.objects.get_for_model(cls.journal_one)
 
         cls.editor = helpers.create_user(
-            "news-manager@example.com", roles=["journal-manager"],
-            journal=cls.journal_one, is_active=True,
+            "news-manager@example.com",
+            roles=["journal-manager"],
+            journal=cls.journal_one,
+            is_active=True,
         )
         cls.author = helpers.create_author(cls.journal_one)
 

@@ -433,8 +433,7 @@ class GeneratedSettingForm(forms.Form):
         from core.gold_theme_colors import GOLD_COLOR_TOKENS
 
         gold_color_names = {
-            f"gold_color_{name}"
-            for name, token, label, default in GOLD_COLOR_TOKENS
+            f"gold_color_{name}" for name, token, label, default in GOLD_COLOR_TOKENS
         }
 
         for field in settings:

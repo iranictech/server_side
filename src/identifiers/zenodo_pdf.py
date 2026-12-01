@@ -39,9 +39,7 @@ def open_public_article_pdf(article):
         raise ZenodoPDFError("No public local PDF galley")
 
     if len(galleys) > 1:
-        raise ZenodoPDFError(
-            "Multiple public PDF galleys; explicit selection required"
-        )
+        raise ZenodoPDFError("Multiple public PDF galleys; explicit selection required")
 
     galley = galleys[0]
     file = galley.file
@@ -58,20 +56,13 @@ def open_public_article_pdf(article):
     if file.mime_type.lower().strip() != "application/pdf":
         raise ZenodoPDFError("Galley file is not a PDF")
 
-    root = (
-        Path(settings.BASE_DIR)
-        / "files"
-        / "articles"
-        / str(article.pk)
-    ).resolve()
+    root = (Path(settings.BASE_DIR) / "files" / "articles" / str(article.pk)).resolve()
 
     try:
         path = Path(file.get_file_path(article)).resolve(strict=True)
 
         if path.parent != root:
-            raise ZenodoPDFError(
-                "PDF path is outside the expected article directory"
-            )
+            raise ZenodoPDFError("PDF path is outside the expected article directory")
 
         if not path.is_file():
             raise ZenodoPDFError("PDF path is not a regular file")
@@ -87,6 +78,4 @@ def open_public_article_pdf(article):
             yield stream, filename
 
     except (OSError, ValueError) as exc:
-        raise ZenodoPDFError(
-            "PDF file cannot be accessed"
-        ) from exc
+        raise ZenodoPDFError("PDF file cannot be accessed") from exc

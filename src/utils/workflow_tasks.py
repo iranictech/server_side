@@ -56,7 +56,9 @@ def assign_editors(**kwargs):
     task.complete_events.add(on_article_accepted.pk)
 
     all_editors = models.AccountRole.objects.filter(
-        role__slug__in=SENIOR_EDITOR_SLUGS, journal=article.journal, user__is_active=True
+        role__slug__in=SENIOR_EDITOR_SLUGS,
+        journal=article.journal,
+        user__is_active=True,
     )
 
     for editor in all_editors:
@@ -95,7 +97,9 @@ def select_reviewers(**kwargs):
     task.complete_events.add(on_article_accepted.pk)
 
     all_editors = models.AccountRole.objects.filter(
-        role__slug__in=SENIOR_EDITOR_SLUGS, journal=article.journal, user__is_active=True
+        role__slug__in=SENIOR_EDITOR_SLUGS,
+        journal=article.journal,
+        user__is_active=True,
     )
 
     for editor in all_editors:

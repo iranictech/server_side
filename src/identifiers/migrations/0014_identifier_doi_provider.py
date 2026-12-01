@@ -4,15 +4,19 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('identifiers', '0013_zenodo_upload_fingerprint'),
+        ("identifiers", "0013_zenodo_upload_fingerprint"),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='identifier',
-            name='doi_provider',
-            field=models.CharField(blank=True, choices=[('crossref', 'Crossref'), ('zenodo', 'Zenodo')], default='', max_length=20),
+            model_name="identifier",
+            name="doi_provider",
+            field=models.CharField(
+                blank=True,
+                choices=[("crossref", "Crossref"), ("zenodo", "Zenodo")],
+                default="",
+                max_length=20,
+            ),
         ),
     ]

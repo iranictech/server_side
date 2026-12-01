@@ -58,27 +58,24 @@ def crossref_blocked_article_ids(article_ids):
         ZenodoDeposit.objects.filter(
             article_id__in=article_ids,
             is_sandbox=False,
-        ).exclude(
+        )
+        .exclude(
             metadata_snapshot__has_key="doi",
-        ).values_list("article_id", flat=True)
+        )
+        .values_list("article_id", flat=True)
     )
 
     return zenodo_owned | zenodo_pending
 
 
 def register_crossref_doi(identifier):
-
-    if crossref_blocked_article_ids(
-        [identifier.article_id]
-    ):
+    if crossref_blocked_article_ids([identifier.article_id]):
         return (
             "DOI is managed by Zenodo, not Crossref.",
             True,
         )
 
-    return register_batch_of_crossref_dois(
-        [identifier.article]
-    )
+    return register_batch_of_crossref_dois([identifier.article])
 
 
 def register_batch_of_crossref_dois(articles, **kwargs):
@@ -104,9 +101,11 @@ def register_batch_of_crossref_dois(articles, **kwargs):
         ZenodoDeposit.objects.filter(
             article_id__in=article_ids,
             is_sandbox=False,
-        ).exclude(
+        )
+        .exclude(
             metadata_snapshot__has_key="doi",
-        ).values_list("article_id", flat=True)
+        )
+        .values_list("article_id", flat=True)
     )
 
     blocked = zenodo_owned | pending_zenodo
@@ -211,10 +210,9 @@ def get_dois_for_articles(articles, create=False):
     articles = list(articles)
 
     blocked = (
-        crossref_blocked_article_ids(
-            [article.pk for article in articles]
-        )
-        if create else set()
+        crossref_blocked_article_ids([article.pk for article in articles])
+        if create
+        else set()
     )
 
     identifiers = []
@@ -244,14 +242,9 @@ def poll_dois_for_articles(articles, **kwargs):
     error = False
     identifiers = get_dois_for_articles(articles)
 
-    blocked = crossref_blocked_article_ids(
-        [item.article_id for item in identifiers]
-    )
+    blocked = crossref_blocked_article_ids([item.article_id for item in identifiers])
 
-    identifiers = [
-        item for item in identifiers
-        if item.article_id not in blocked
-    ]
+    identifiers = [item for item in identifiers if item.article_id not in blocked]
 
     polled = set()
     for i, identifier in enumerate(identifiers):
@@ -571,9 +564,7 @@ def send_crossref_deposit(test_mode, identifiers, journal=None):
     if not identifiers:
         return "No identifiers supplied", True
 
-    if crossref_blocked_article_ids(
-        [item.article_id for item in identifiers]
-    ):
+    if crossref_blocked_article_ids([item.article_id for item in identifiers]):
         return (
             "Crossref deposit blocked: Zenodo DOI workflow.",
             True,
@@ -711,9 +702,7 @@ def generate_crossref_doi_with_pattern(article):
     with transaction.atomic():
         # Lock the database row without replacing the
         # caller's Article instance.
-        submission_models.Article.objects.select_for_update().get(
-            pk=article.pk
-        )
+        submission_models.Article.objects.select_for_update().get(pk=article.pk)
 
         if crossref_blocked_article_ids([article.pk]):
             return None
@@ -726,9 +715,7 @@ def generate_crossref_doi_with_pattern(article):
         )
 
         if len(existing) > 1:
-            raise ValueError(
-                "Multiple DOI identifiers require manual review"
-            )
+            raise ValueError("Multiple DOI identifiers require manual review")
 
         if existing:
             return existing[0]
@@ -744,7 +731,6 @@ def generate_crossref_doi_with_pattern(article):
 
 
 def _generate_crossref_doi_with_pattern(article):
-
     doi_prefix = setting_handler.get_setting(
         "Identifiers", "crossref_prefix", article.journal
     ).value

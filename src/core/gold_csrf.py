@@ -19,10 +19,7 @@ def csrf_failure(request, reason=""):
         return default_csrf_failure(request, reason=reason)
 
     user = getattr(request, "user", None)
-    authenticated = bool(
-        user is not None
-        and getattr(user, "is_authenticated", False)
-    )
+    authenticated = bool(user is not None and getattr(user, "is_authenticated", False))
 
     if authenticated:
         url_name = "core_dashboard"

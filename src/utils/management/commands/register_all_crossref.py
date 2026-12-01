@@ -37,9 +37,7 @@ class Command(BaseCommand):
 
         for article in articles:
             print("Handling article {0}".format(article.pk))
-            if identifier_logic.crossref_blocked_article_ids(
-                [article.pk]
-            ):
+            if identifier_logic.crossref_blocked_article_ids([article.pk]):
                 print("Zenodo-managed DOI: skipped")
                 continue
 

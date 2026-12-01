@@ -3,7 +3,6 @@ from django.db.models import Q
 
 
 class ZenodoDeposit(models.Model):
-
     class Status(models.TextChoices):
         READY = "ready", "Ready"
         CREATING = "creating", "Creating"
@@ -92,7 +91,5 @@ class ZenodoDeposit(models.Model):
 
     def __str__(self):
         return (
-            f"Article {self.article_id} | "
-            f"Zenodo {self.deposition_id} | "
-            f"{self.status}"
+            f"Article {self.article_id} | Zenodo {self.deposition_id} | {self.status}"
         )

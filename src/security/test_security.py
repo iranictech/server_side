@@ -4343,24 +4343,34 @@ class TestSecurity(TestCase):
 
     def _matrix_actor(self, slug):
         return helpers.create_user(
-            "audit-" + slug + "@example.org", roles=[slug],
-            journal=self.journal_one, is_active=True,
+            "audit-" + slug + "@example.org",
+            roles=[slug],
+            journal=self.journal_one,
+            is_active=True,
         )
 
     def _configure_licences(self, user, operations):
         from core.gold_operation_permissions import marker
+
         role = user.accountrole_set.get(
-            journal=self.journal_one, role__slug="editor-in-chief",
+            journal=self.journal_one,
+            role__slug="editor-in-chief",
         ).role
         core_models.JournalRolePermission.objects.filter(
-            journal=self.journal_one, role=role, code__startswith="licenses.",
+            journal=self.journal_one,
+            role=role,
+            code__startswith="licenses.",
         ).delete()
         core_models.JournalRolePermission.objects.get_or_create(
-            journal=self.journal_one, role=role, code=marker("licenses"),
+            journal=self.journal_one,
+            role=role,
+            code=marker("licenses"),
         )
         for operation in operations:
             core_models.JournalRolePermission.objects.create(
-                journal=self.journal_one, role=role, code="licenses." + operation,
+                journal=self.journal_one,
+                role=role,
+                code="licenses." + operation,
             )
 
     def _licence_data(self):
@@ -4379,55 +4389,89 @@ class TestSecurity(TestCase):
         self._configure_licences(user, ("view", "create", "edit", "reorder"))
         self.client.force_login(user)
         url = reverse("submission_licenses")
-        self.assertEqual(self.client.get(url, SERVER_NAME="journal1.localhost").status_code, 200)
-        response = self.client.post(url, data=self._licence_data(),
-                                    SERVER_NAME="journal1.localhost")
+        self.assertEqual(
+            self.client.get(url, SERVER_NAME="journal1.localhost").status_code, 200
+        )
+        response = self.client.post(
+            url, data=self._licence_data(), SERVER_NAME="journal1.localhost"
+        )
         self.assertEqual(response.status_code, 302)
-        self.assertTrue(submission_models.Licence.objects.filter(
-            journal=self.journal_one, short_name="TEST",
-        ).exists())
+        self.assertTrue(
+            submission_models.Licence.objects.filter(
+                journal=self.journal_one,
+                short_name="TEST",
+            ).exists()
+        )
 
     def test_blocking_editor_from_licenses(self):
         user = self._matrix_actor("editor-in-chief")
         self._configure_licences(user, ())
         self.client.force_login(user)
         url = reverse("submission_licenses")
-        self.assertEqual(self.client.get(url, SERVER_NAME="journal1.localhost").status_code, 403)
-        self.assertEqual(self.client.post(
-            url, data=self._licence_data(), SERVER_NAME="journal1.localhost",
-        ).status_code, 403)
-        self.assertFalse(submission_models.Licence.objects.filter(
-            journal=self.journal_one, short_name="TEST",
-        ).exists())
+        self.assertEqual(
+            self.client.get(url, SERVER_NAME="journal1.localhost").status_code, 403
+        )
+        self.assertEqual(
+            self.client.post(
+                url,
+                data=self._licence_data(),
+                SERVER_NAME="journal1.localhost",
+            ).status_code,
+            403,
+        )
+        self.assertFalse(
+            submission_models.Licence.objects.filter(
+                journal=self.journal_one,
+                short_name="TEST",
+            ).exists()
+        )
 
     def _journal_name_url(self):
-        return reverse("core_edit_setting", kwargs={
-            "setting_group": "general", "setting_name": "journal_name",
-        })
+        return reverse(
+            "core_edit_setting",
+            kwargs={
+                "setting_group": "general",
+                "setting_name": "journal_name",
+            },
+        )
 
     def test_journal_manager_can_access_edit_setting(self):
         self.client.force_login(self._matrix_actor("journal-manager"))
-        response = self.client.get(self._journal_name_url(), SERVER_NAME="journal1.localhost")
+        response = self.client.get(
+            self._journal_name_url(), SERVER_NAME="journal1.localhost"
+        )
         self.assertEqual(response.status_code, 200)
 
     def test_blocking_editor_from_editing_setting(self):
         user = self._matrix_actor("editor-in-chief")
         role = core_models.Role.objects.get(slug="editor-in-chief")
-        setting = core_models.Setting.objects.get(group__name="general", name="journal_name")
+        setting = core_models.Setting.objects.get(
+            group__name="general", name="journal_name"
+        )
         setting.editable_by.add(role)
         self.client.force_login(user)
-        self.assertEqual(self.client.get(
-            self._journal_name_url(), SERVER_NAME="journal1.localhost",
-        ).status_code, 403)
-        self.assertEqual(self.client.post(
-            self._journal_name_url(), {"value": "Unauthorized"},
-            SERVER_NAME="journal1.localhost",
-        ).status_code, 403)
+        self.assertEqual(
+            self.client.get(
+                self._journal_name_url(),
+                SERVER_NAME="journal1.localhost",
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.post(
+                self._journal_name_url(),
+                {"value": "Unauthorized"},
+                SERVER_NAME="journal1.localhost",
+            ).status_code,
+            403,
+        )
 
     def test_setting_is_available_in_group(self):
         user = self._matrix_actor("journal-manager")
         role = core_models.Role.objects.get(slug="journal-manager")
-        setting = core_models.Setting.objects.get(group__name="general", name="journal_name")
+        setting = core_models.Setting.objects.get(
+            group__name="general", name="journal_name"
+        )
         setting.editable_by.add(role)
         self.client.force_login(user)
         response = self.client.get(
@@ -4439,13 +4483,21 @@ class TestSecurity(TestCase):
     def test_editor_cannot_open_journal_settings_group(self):
         user = self._matrix_actor("editor-in-chief")
         role = core_models.Role.objects.get(slug="editor-in-chief")
-        setting = core_models.Setting.objects.get(group__name="general", name="journal_name")
+        setting = core_models.Setting.objects.get(
+            group__name="general", name="journal_name"
+        )
         setting.editable_by.add(role)
         self.client.force_login(user)
         url = reverse("core_edit_settings_group", kwargs={"display_group": "journal"})
-        self.assertEqual(self.client.get(url, SERVER_NAME="journal1.localhost").status_code, 403)
-        self.assertEqual(self.client.post(url, {"journal_name": "Unauthorized"},
-                                          SERVER_NAME="journal1.localhost").status_code, 403)
+        self.assertEqual(
+            self.client.get(url, SERVER_NAME="journal1.localhost").status_code, 403
+        )
+        self.assertEqual(
+            self.client.post(
+                url, {"journal_name": "Unauthorized"}, SERVER_NAME="journal1.localhost"
+            ).status_code,
+            403,
+        )
 
     def test_setting_is_enabled_permission_denied(self):
         func = Mock()

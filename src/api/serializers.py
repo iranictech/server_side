@@ -200,8 +200,12 @@ class AccountRoleSerializer(serializers.ModelSerializer):
         role = data.get("role", getattr(self.instance, "role", None))
 
         # This is an authorization failure, not invalid submitted data.
-        if role.slug == "journal-manager" and (not request or not request.user.is_staff):
-            raise PermissionDenied("Only system Staff may assign or remove Journal Manager.")
+        if role.slug == "journal-manager" and (
+            not request or not request.user.is_staff
+        ):
+            raise PermissionDenied(
+                "Only system Staff may assign or remove Journal Manager."
+            )
 
         if role.slug == "reader":
             raise serializers.ValidationError(

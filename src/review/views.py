@@ -10,6 +10,7 @@ from datetime import timedelta
 from django.contrib import messages
 from django.urls import reverse
 from django.shortcuts import render, get_object_or_404, redirect
+from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 from django.utils.translation import gettext as _
@@ -17,7 +18,8 @@ from django.http import Http404
 from django.core.exceptions import PermissionDenied
 from django.conf import settings
 from urllib import parse
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_POST, require_safe
+from django.views.decorators.cache import never_cache
 from django.http import HttpResponse, JsonResponse
 from django.utils.translation import gettext_lazy as _
 
@@ -29,6 +31,7 @@ from core import (
 )
 from events import logic as event_logic
 from review import models, logic, forms, hypothesis
+from review.attachment_access import attachment_access
 from reviewer_matching.invitation_policy import enforce_reviewer_invitation_coi
 from review.const import (
     EditorialDecisions as ED,
@@ -43,7 +46,6 @@ from security.decorators import (
     article_author_required,
     editor_is_not_author,
     senior_editor_user_required,
-    section_editor_draft_decisions,
     article_stage_review_required,
     any_editor_user_required,
     setting_is_enabled,
@@ -53,7 +55,11 @@ from submission import models as submission_models, forms as submission_forms
 from utils import models as util_models, ithenticate, shared, setting_handler
 from utils.logger import get_logger
 
-from core.editorial_roles import SENIOR_EDITOR_SLUGS, can_receive_editor_assignment, normalize_assignment_type
+from core.editorial_roles import (
+    SENIOR_EDITOR_SLUGS,
+    can_receive_editor_assignment,
+    normalize_assignment_type,
+)
 from core import gold_editor_assignment_permissions as editor_permissions
 
 logger = get_logger(__name__)
@@ -154,11 +160,15 @@ def unassigned_article(request, article_id):
         assignment.editor.pk
         for assignment in models.EditorAssignment.objects.filter(article=article)
     ]
-    senior_memberships = core_models.AccountRole.objects.filter(
-        role__slug__in=SENIOR_EDITOR_SLUGS,
-        journal=request.journal,
-        user__is_active=True,
-    ).exclude(user__id__in=current_editors).select_related("user")
+    senior_memberships = (
+        core_models.AccountRole.objects.filter(
+            role__slug__in=SENIOR_EDITOR_SLUGS,
+            journal=request.journal,
+            user__is_active=True,
+        )
+        .exclude(user__id__in=current_editors)
+        .select_related("user")
+    )
     editors = list({role.user_id: role for role in senior_memberships}.values())
     section_editors = core_models.AccountRole.objects.filter(
         role__slug="section-editor", journal=request.journal, user__is_active=True
@@ -167,6 +177,7 @@ def unassigned_article(request, article_id):
     template = "review/unassigned_article.html"
     context = {
         "article": article,
+        "can_finalize_decision": _can_finalize_editorial_decision(request),
         "editors": editors,
         "section_editors": section_editors,
     }
@@ -284,31 +295,46 @@ def assign_editor(
 
     if not can_receive_editor_assignment(editor, request.journal, assignment_type):
         messages.add_message(
-            request, messages.WARNING,
+            request,
+            messages.WARNING,
             "User is not enrolled in the requested editorial role in this journal.",
         )
-        return redirect(
-            editor_permissions.assignment_return(request, article)
-        )
+        return redirect(editor_permissions.assignment_return(request, article))
 
     if editor_permissions.matrix_controls_editor_actions(request, article):
         if not editor_permissions.no_editorial_conflict(article, editor):
-            raise PermissionDenied("The proposed editor is an author of this manuscript.")
-        if models.EditorAssignment.objects.filter(article=article, editor=editor).exists():
-            messages.add_message(request, messages.WARNING, "This account already has an editorial assignment on this manuscript.")
+            raise PermissionDenied(
+                "The proposed editor is an author of this manuscript."
+            )
+        if models.EditorAssignment.objects.filter(
+            article=article, editor=editor
+        ).exists():
+            messages.add_message(
+                request,
+                messages.WARNING,
+                "This account already has an editorial assignment on this manuscript.",
+            )
             return redirect(editor_permissions.assignment_return(request, article))
 
     assignment, created = logic.assign_editor(article, editor, assignment_type, request)
     if created:
         messages.add_message(
-            request, messages.SUCCESS,
+            request,
+            messages.SUCCESS,
             f"{editor.full_name()} added as {assignment.editor_role_label}.",
         )
     if created and should_redirect:
-        if not editor_permissions.editor_action_allowed(request, article, "notify_editor"):
+        if not editor_permissions.editor_action_allowed(
+            request, article, "notify_editor"
+        ):
             return redirect(editor_permissions.assignment_return(request, article))
         if editor_permissions.matrix_controls_editor_actions(request, article):
-            return redirect(reverse("review_assignment_notification", kwargs={"article_id": article.pk, "editor_id": editor.pk}))
+            return redirect(
+                reverse(
+                    "review_assignment_notification",
+                    kwargs={"article_id": article.pk, "editor_id": editor.pk},
+                )
+            )
         return redirect(
             "{0}?return={1}".format(
                 reverse(
@@ -325,9 +351,7 @@ def assign_editor(
             f"{editor.full_name()} is already assigned as {assignment.editor_role_label} on this article.",
         )
     if should_redirect:
-        return redirect(
-            editor_permissions.assignment_return(request, article)
-        )
+        return redirect(editor_permissions.assignment_return(request, article))
 
 
 @editor_permissions.editor_action_access("remove_editor")
@@ -383,9 +407,7 @@ def unassign_editor(request, article_id, editor_id):
                 target=article,
             )
 
-            return redirect(
-                editor_permissions.assignment_return(request, article)
-            )
+            return redirect(editor_permissions.assignment_return(request, article))
 
     template = "review/unassign_editor.html"
     context = {
@@ -434,7 +456,11 @@ def assignment_notification(request, article_id, editor_id):
                 event_logic.Events.ON_EDITOR_MANUALLY_ASSIGNED, **kwargs
             )
 
-            if request.GET.get("return", None) and not editor_permissions.matrix_controls_editor_actions(request, article):
+            if request.GET.get(
+                "return", None
+            ) and not editor_permissions.matrix_controls_editor_actions(
+                request, article
+            ):
                 return redirect(request.GET.get("return"))
             return redirect(editor_permissions.assignment_return(request, article))
 
@@ -695,7 +721,8 @@ def add_files(request, article_id, round_id):
     )
     review_round = get_object_or_404(
         models.ReviewRound.objects.prefetch_related("review_files"),
-        pk=round_id, article=article,
+        pk=round_id,
+        article=article,
     )
 
     if request.POST:
@@ -1774,9 +1801,9 @@ def reset_review(request, article_id, review_id):
     return render(request, template, context)
 
 
-@section_editor_draft_decisions
 @editor_is_not_author
-@editor_user_required
+@senior_editor_user_required
+@transaction.atomic
 def review_decision(request, article_id, decision):
     """
     Allows the editor to make a review decision, revisions are not a decision, only accept or delcine.
@@ -1786,7 +1813,7 @@ def review_decision(request, article_id, decision):
     :return: a contextualised django template
     """
     article = get_object_or_404(
-        submission_models.Article,
+        submission_models.Article.objects.select_for_update(),
         pk=article_id,
         journal=request.journal,
     )
@@ -2027,7 +2054,8 @@ def author_view_reviews(request, article_id):
 
 
 @editor_is_not_author
-@editor_user_required
+@senior_editor_user_required
+@transaction.atomic
 def request_revisions(request, article_id):
     """
     View allows an Editor to request revisions to an article.
@@ -2036,7 +2064,7 @@ def request_revisions(request, article_id):
     :return: a contextualised django template
     """
     article = get_object_or_404(
-        submission_models.Article,
+        submission_models.Article.objects.select_for_update(),
         pk=article_id,
         journal=request.journal,
     )
@@ -2059,7 +2087,9 @@ def request_revisions(request, article_id):
         is_complete=False,
     )
 
-    if request.POST:
+    if request.method == "POST":
+        if not _decision_is_open(article):
+            raise PermissionDenied("Editorial decisions are closed for this article.")
         form = forms.RevisionRequest(
             request.POST,
             article=article,
@@ -2094,7 +2124,7 @@ def request_revisions(request, article_id):
 
 
 @editor_is_not_author
-@editor_user_required
+@senior_editor_user_required
 def request_revisions_notification(request, article_id, revision_id):
     """
     View allows an Editor to notify an Author of a Revision request
@@ -2108,7 +2138,9 @@ def request_revisions_notification(request, article_id, revision_id):
         pk=article_id,
         journal=request.journal,
     )
-    revision = get_object_or_404(models.RevisionRequest, pk=revision_id)
+    revision = get_object_or_404(
+        models.RevisionRequest, pk=revision_id, article=article
+    )
     do_revisions_url = request.journal.site_url(
         path=reverse(
             "do_revisions",
@@ -2607,8 +2639,41 @@ def review_download_all_files(request, assignment_id):
     return files.serve_temp_file(zip_file, file_name)
 
 
+def _can_finalize_editorial_decision(request):
+    return (
+        request.user.is_staff
+        or request.user.has_senior_editor_role(request)
+        or request.user.has_active_manager_authority(request)
+    )
+
+
+def _decision_is_open(article):
+    return (
+        article.date_accepted is None
+        and article.date_declined is None
+        and article.stage
+        in (
+            submission_models.REVIEW_ACCESSIBLE_STAGES
+            | {submission_models.STAGE_UNASSIGNED}
+        )
+    )
+
+
+def _require_draft_edit_authority(request, draft):
+    if not (
+        _can_finalize_editorial_decision(request)
+        or draft.section_editor_id == request.user.pk
+    ):
+        raise PermissionDenied(
+            "Only the proposing editor or a senior editor may change this draft."
+        )
+    if draft.editor_decision or not _decision_is_open(draft.article):
+        raise PermissionDenied("This recommendation is no longer editable.")
+
+
 @editor_is_not_author
 @editor_user_required
+@transaction.atomic
 def draft_decision(request, article_id):
     """
     Allows a section editor to draft a decision for an editor.
@@ -2618,7 +2683,7 @@ def draft_decision(request, article_id):
     """
 
     article = get_object_or_404(
-        submission_models.Article,
+        submission_models.Article.objects.select_for_update(),
         pk=article_id,
         journal=request.journal,
     )
@@ -2634,12 +2699,15 @@ def draft_decision(request, article_id):
         },
     )
 
-    if request.POST:
+    if request.method == "POST":
+        if not _decision_is_open(article):
+            raise PermissionDenied("Editorial decisions are closed for this article.")
         if "delete" in request.POST:
             delete_id = request.POST.get("delete")
             draft = get_object_or_404(
                 models.DecisionDraft, pk=delete_id, article=article
             )
+            _require_draft_edit_authority(request, draft)
             draft.delete()
             return redirect(
                 reverse(
@@ -2685,6 +2753,8 @@ def draft_decision(request, article_id):
         "article": article,
         "drafts": drafts,
         "form": form,
+        "can_finalize_draft": _can_finalize_editorial_decision(request),
+        "can_change_drafts": _decision_is_open(article),
     }
 
     return render(request, template, context)
@@ -2763,22 +2833,35 @@ def draft_decision_text(request, article_id):
     return JsonResponse({"decision_text": decision_text})
 
 
+@require_POST
 @editor_is_not_author
-@editor_user_required
+@senior_editor_user_required
+@transaction.atomic
 def manage_draft(request, article_id, draft_id):
     article = get_object_or_404(
-        submission_models.Article,
+        submission_models.Article.objects.select_for_update(),
         pk=article_id,
         journal=request.journal,
     )
-    draft = get_object_or_404(models.DecisionDraft, pk=draft_id)
+    draft = get_object_or_404(models.DecisionDraft, pk=draft_id, article=article)
 
-    if "decline_draft" in request.POST:
+    _require_draft_edit_authority(request, draft)
+    accept = "accept_draft" in request.POST
+    decline = "decline_draft" in request.POST
+    if accept == decline:
+        return HttpResponse("Choose exactly one draft action.", status=400)
+
+    if decline:
         draft.editor_decision = "declined"
         draft.save()
         logic.handle_draft_declined(article, draft, request)
 
-    if "accept_draft" in request.POST:
+    if accept:
+        # Approval uses the stored proposal, not a forged POSTed decision.
+        if request.POST.get("decision", draft.decision) != draft.decision:
+            return HttpResponse(
+                "Save the edited decision before approving the draft.", status=400
+            )
         draft.editor_decision = "accept"
         draft.save()
         decision_action = logic.handle_decision_action(article, draft, request)
@@ -2800,13 +2883,21 @@ def manage_draft(request, article_id, draft_id):
 
 @editor_is_not_author
 @editor_user_required
+@transaction.atomic
 def edit_draft_decision(request, article_id, draft_id):
     article = get_object_or_404(
-        submission_models.Article,
+        submission_models.Article.objects.select_for_update(),
         pk=article_id,
         journal=request.journal,
     )
-    draft = get_object_or_404(models.DecisionDraft, pk=draft_id)
+    draft = get_object_or_404(models.DecisionDraft, pk=draft_id, article=article)
+    # The list remains visible to all editors assigned to this article,
+    # but a section editor cannot open another editor's editable proposal.
+    if not (
+        _can_finalize_editorial_decision(request)
+        or draft.section_editor_id == request.user.pk
+    ):
+        raise PermissionDenied("This recommendation belongs to another editor.")
     drafts = models.DecisionDraft.objects.filter(article=article)
     editors = request.journal.editors()
     form = forms.DraftDecisionForm(
@@ -2814,7 +2905,8 @@ def edit_draft_decision(request, article_id, draft_id):
         editors=editors,
     )
 
-    if request.POST:
+    if request.method == "POST":
+        _require_draft_edit_authority(request, draft)
         form = forms.DraftDecisionForm(
             request.POST,
             instance=draft,
@@ -2836,6 +2928,8 @@ def edit_draft_decision(request, article_id, draft_id):
         "article": article,
         "drafts": drafts,
         "draft": draft,
+        "can_finalize_draft": _can_finalize_editorial_decision(request),
+        "can_change_drafts": _decision_is_open(article),
         "form": form,
     }
 
@@ -3155,6 +3249,7 @@ def decision_helper(request, article_id):
     template = "admin/review/decision_helper.html"
     context = {
         "article": article,
+        "can_finalize_decision": _can_finalize_editorial_decision(request),
         "complete_reviews": complete_reviews,
         "uncomplete_reviews": uncomplete_reviews,
         "decisions": dict(decisions),
@@ -3385,11 +3480,33 @@ def reviewer_shared_review_download(request, article_id, review_id):
     raise Http404("You do not have permission to download this file.")
 
 
+@require_safe
+@never_cache
 def review_attachment_download(request, assignment_id, file_uuid):
+    journal = getattr(request, "journal", None)
+    if journal is None:
+        raise Http404
     answer_file = get_object_or_404(
-        models.ReviewAssignmentAnswerFile,
+        models.ReviewAssignmentAnswerFile.objects.select_related(
+            "answer__assignment__article",
+            "file",
+        ),
         answer__assignment__id=assignment_id,
+        answer__assignment__article__journal=journal,
         file__uuid_filename=file_uuid,
     )
-
-    return files.serve_file_to_browser(answer_file.file_path, answer_file.file)
+    access = attachment_access(request, answer_file)
+    if access is None:
+        raise PermissionDenied(
+            "This review attachment is not available in the active context."
+        )
+    try:
+        response = files.serve_file_to_browser(
+            answer_file.file_path,
+            answer_file.file,
+            hide_name=access in ("public", "author", "shared"),
+        )
+    except FileNotFoundError:
+        raise Http404
+    response["Referrer-Policy"] = "no-referrer"
+    return response

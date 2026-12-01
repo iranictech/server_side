@@ -3,6 +3,7 @@ __author__ = "Martin Paul Eve & Andy Byers"
 __license__ = "AGPL v3"
 __maintainer__ = "Birkbeck Centre for Technology and Publishing"
 import os
+from urllib.parse import urlencode
 
 from django.db import models
 from django.utils import timezone
@@ -12,6 +13,7 @@ from django.core.validators import MinValueValidator, MaxValueValidator
 from django.contrib.contenttypes.models import ContentType
 from django.urls import reverse
 from django.utils.safestring import mark_safe
+from django.utils.html import format_html
 from django.utils.translation import gettext as _
 
 from core import files
@@ -558,7 +560,7 @@ class ReviewAssignmentAnswer(models.Model):
                 "element"  # this is a fallback incase the two links above are removed.
             )
 
-    def render_answer(self, edited=False):
+    def render_answer(self, edited=False, access_code=None):
         to_render = self.answer
         if edited:
             to_render = self.edited_answer
@@ -572,7 +574,13 @@ class ReviewAssignmentAnswer(models.Model):
                     "file_uuid": answer_file.file.uuid_filename,
                 },
             )
-            to_render = f"<a href={uri}>{to_render}</a>"
+            if access_code:
+                uri = f"{uri}?{urlencode({'access_code': access_code})}"
+            to_render = format_html(
+                '<a href="{}" rel="noreferrer">{}</a>',
+                uri,
+                mark_safe(to_render or ""),
+            )
 
         return mark_safe(to_render)
 

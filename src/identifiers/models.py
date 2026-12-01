@@ -256,7 +256,6 @@ class CrossrefStatus(models.Model):
 
 
 class Identifier(models.Model):
-
     class DOIProvider(models.TextChoices):
         CROSSREF = "crossref", "Crossref"
         ZENODO = "zenodo", "Zenodo"

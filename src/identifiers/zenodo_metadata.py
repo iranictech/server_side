@@ -17,9 +17,7 @@ from identifiers.zenodo_sandbox import journal_article_metadata
 from identifiers.zenodo_service import check_zenodo_eligibility
 
 
-ORCID_PATTERN = re.compile(
-    r"^\d{4}-\d{4}-\d{4}-[\dX]{4}$"
-)
+ORCID_PATTERN = re.compile(r"^\d{4}-\d{4}-\d{4}-[\dX]{4}$")
 
 
 def is_valid_orcid(orcid):
@@ -48,9 +46,7 @@ class ZenodoMetadataError(ValueError):
 
 
 def normalize_text(value):
-    return " ".join(
-        unescape(strip_tags(str(value or ""))).split()
-    )
+    return " ".join(unescape(strip_tags(str(value or ""))).split())
 
 
 def resolve_zenodo_license(license_object):
@@ -89,9 +85,7 @@ def map_author(author):
         name = normalize_text(author.dc_name_string)
 
     if not name:
-        raise ZenodoMetadataError(
-            "Author name is missing"
-        )
+        raise ZenodoMetadataError("Author name is missing")
 
     creator = {"name": name}
 
@@ -107,16 +101,12 @@ def map_author(author):
             prefix = "https://orcid.org/"
 
             if not orcid_uri.startswith(prefix):
-                raise ZenodoMetadataError(
-                    "Invalid ORCID URL"
-                )
+                raise ZenodoMetadataError("Invalid ORCID URL")
 
-            orcid = orcid_uri[len(prefix):]
+            orcid = orcid_uri[len(prefix) :]
 
             if not is_valid_orcid(orcid):
-                raise ZenodoMetadataError(
-                    "Invalid ORCID format"
-                )
+                raise ZenodoMetadataError("Invalid ORCID format")
 
             creator["orcid"] = orcid
 
@@ -142,28 +132,17 @@ def build_zenodo_metadata(article):
     abstract = normalize_text(article.abstract)
 
     if not title:
-        raise ZenodoMetadataError(
-            "Article title is missing"
-        )
+        raise ZenodoMetadataError("Article title is missing")
 
     if not abstract:
-        raise ZenodoMetadataError(
-            "Article abstract is missing"
-        )
+        raise ZenodoMetadataError("Article abstract is missing")
 
-    creators = [
-        map_author(author)
-        for author in article.frozenauthor_set.all()
-    ]
+    creators = [map_author(author) for author in article.frozenauthor_set.all()]
 
     if not creators:
-        raise ZenodoMetadataError(
-            "Article has no authors"
-        )
+        raise ZenodoMetadataError("Article has no authors")
 
-    license_id = resolve_zenodo_license(
-        article.license
-    )
+    license_id = resolve_zenodo_license(article.license)
 
     return journal_article_metadata(
         title=title,

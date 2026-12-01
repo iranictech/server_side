@@ -16,14 +16,12 @@ urlpatterns = [
         zenodo_production_ui.zenodo_production_action,
         name="zenodo_production_action",
     ),
-
     re_path(
         r"^(?P<article_id>\d+)/zenodo/"
         r"(?P<action>prepare|create|upload|check|reconcile)/$",
         zenodo_ui.zenodo_action,
         name="zenodo_article_action",
     ),
-
     re_path(r"^pingback$", views.pingback, name="crossref_pingback"),
     re_path(
         r"^(?P<article_id>\d+)/$", views.article_identifiers, name="article_identifiers"

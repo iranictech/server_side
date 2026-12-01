@@ -15,7 +15,6 @@
 {% endblock breadcrumbs %}
 
 {% block body %}
-    {% user_has_role request 'editor' as user_is_editor %}
     <div class="large-8 columns">
         <div class="box">
             <div class="title-area">
@@ -42,6 +41,7 @@
                 {% else %}
                     <p>First select a decision (and also set a due date for any revisions). Once you have done this, the Draft Email to Author field will update to the correct template. You can then edit the email to your liking.</p>
                 {% endif %}
+                {% if can_change_drafts and not draft.editor_decision %}
                 <form method="POST">
                     {% csrf_token %}
                     {{ form.decision|foundation }}
@@ -62,7 +62,8 @@
                     <button type="submit" class="success button">{% if not draft %}Submit Draft for Review{% else %}
                         Save{% endif %}</button>
 
-                    {% if draft and user_is_editor %}
+                    {% if draft and can_finalize_draft %}
+                        <p>Save any change to the recommendation before approving it.</p>
                         <div class="title-area">
                             <h2>Complete Reviews</h2>
                         </div>
@@ -73,6 +74,13 @@
                             <a href="#" data-open="declinemodal" class="alert button">Decline Draft</a>
                     {% endif %}
                 </form>
+                {% else %}
+                    <p>This recommendation is read-only because the draft has been processed or editorial decisions are closed.</p>
+                    {% if draft %}
+                        <p><strong>{{ draft.get_decision_display }}</strong></p>
+                        {{ draft.email_message|safe }}
+                    {% endif %}
+                {% endif %}
             </div>
         </div>
     </div>
@@ -83,7 +91,7 @@
                 <h2>Existing Drafts</h2>
             </div>
             <div class="content">
-                {% for draft in article.decisiondraft_set.all %}
+                {% for draft in drafts %}
                     <p>{{ draft.get_decision_display }}</p>
                     <p>
                         <small>
@@ -94,7 +102,8 @@
                                 {{ draft.get_editor_decision_display }}{% endif %}
                         </small>
                     </p>
-                    {% if not draft.editor_decision %}
+                    {% if can_finalize_draft or draft.section_editor_id == request.user.pk %}
+                    {% if can_change_drafts and not draft.editor_decision %}
                         <form method="POST" action="{% url 'review_draft_decision' article.pk %}">
                             {% csrf_token %}
                             <div class="float-left">
@@ -105,6 +114,9 @@
                                 </button>
                             </div>
                         </form>
+                    {% else %}
+                        <a href="{% url 'review_edit_draft_decision' article.pk draft.pk %}" class="tiny button">View Draft</a>
+                    {% endif %}
                     {% endif %}
                     <hr/>
                 {% endfor %}
@@ -113,7 +125,7 @@
 
     </div>
 
-    {% if draft %}
+    {% if draft and can_finalize_draft and can_change_drafts and not draft.editor_decision %}
     <div class="reveal" id="declinemodal" data-reveal data-animation-in="slide-in-up"
          data-animation-out="slide-out-down">
         <div class="card">
@@ -142,5 +154,7 @@
 
 {% block js %}
     <script src="{% static "admin/js/csrf.js" %}"></script>
+    {% if can_change_drafts and not draft.editor_decision %}
     {% include "admin/elements/review/draft_decisions_js.html" %}
+    {% endif %}
 {% endblock %}

@@ -219,8 +219,10 @@ def nav(request, nav_id=None):
         nav_to_edit = None
         if nav_id:
             nav_to_edit = get_object_or_404(
-                models.NavigationItem, pk=nav_id,
-                content_type=request.model_content_type, object_id=request.site_type.pk,
+                models.NavigationItem,
+                pk=nav_id,
+                content_type=request.model_content_type,
+                object_id=request.site_type.pk,
             )
         form = forms.NavForm(instance=nav_to_edit, request=request)
 

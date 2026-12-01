@@ -37,9 +37,11 @@ def refresh_metrics(journal):
         journal=journal, is_import=False, date_submitted__isnull=False
     )
     submitted = submissions.filter(date_submitted__gte=cutoff).count()
-    accepted = submissions.filter(
-        date_accepted__gte=cutoff, date_accepted__lte=now
-    ).exclude(stage__in=["preprint_review", "preprint_published"]).count()
+    accepted = (
+        submissions.filter(date_accepted__gte=cutoff, date_accepted__lte=now)
+        .exclude(stage__in=["preprint_review", "preprint_published"])
+        .count()
+    )
     rejected = submissions.filter(
         date_declined__gte=cutoff, date_declined__lte=now
     ).count()
@@ -59,27 +61,35 @@ def refresh_metrics(journal):
         date_published__lte=now,
     ).count()
 
-    published_issues = Issue.objects.filter(
-        journal=journal,
-        date__gte=cutoff,
-        date__lte=now,
-    ).filter(
-        Q(issue_type__code="issue")
-        | Q(issue_type__isnull=True, old_issue_type="Issue")
-    ).count()
+    published_issues = (
+        Issue.objects.filter(
+            journal=journal,
+            date__gte=cutoff,
+            date__lte=now,
+        )
+        .filter(
+            Q(issue_type__code="issue")
+            | Q(issue_type__isnull=True, old_issue_type="Issue")
+        )
+        .count()
+    )
 
     # Time spent writing a completed reviewer report, not first-decision time.
-    completed = ReviewAssignment.objects.filter(
-        article__journal=journal,
-        is_complete=True,
-        date_accepted__isnull=False,
-        date_complete__gte=cutoff,
-        date_complete__lte=now,
-        date_declined__isnull=True,
-        decision__isnull=False,
-    ).filter(
-        date_complete__gte=F("date_accepted"),
-    ).exclude(decision__in=("", "withdrawn", "cancelled"))
+    completed = (
+        ReviewAssignment.objects.filter(
+            article__journal=journal,
+            is_complete=True,
+            date_accepted__isnull=False,
+            date_complete__gte=cutoff,
+            date_complete__lte=now,
+            date_declined__isnull=True,
+            decision__isnull=False,
+        )
+        .filter(
+            date_complete__gte=F("date_accepted"),
+        )
+        .exclude(decision__in=("", "withdrawn", "cancelled"))
+    )
 
     avg_duration = completed.aggregate(
         value=Avg(
@@ -101,9 +111,18 @@ def refresh_metrics(journal):
     metrics.acceptance_rate = rate
     metrics.average_review_days = _days(avg_duration)
     metrics.calculated_at = now
-    metrics.save(update_fields=[
-        "submitted_count", "accepted_count", "rejected_count",
-        "published_count", "published_issues_count", "completed_reviews_count",
-        "acceptance_rate", "average_review_days", "calculated_at", "updated_at",
-    ])
+    metrics.save(
+        update_fields=[
+            "submitted_count",
+            "accepted_count",
+            "rejected_count",
+            "published_count",
+            "published_issues_count",
+            "completed_reviews_count",
+            "acceptance_rate",
+            "average_review_days",
+            "calculated_at",
+            "updated_at",
+        ]
+    )
     return metrics

@@ -77,7 +77,8 @@ def manage_article_workflow(request, article_id):
 def move_to_next_workflow_element(request, article_id):
     article = get_object_or_404(
         submission_models.Article.objects.select_for_update(),
-        pk=article_id, journal=request.journal
+        pk=article_id,
+        journal=request.journal,
     )
 
     current_stage = request.POST.get("current_stage", None)

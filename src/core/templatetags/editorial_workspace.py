@@ -1,4 +1,5 @@
 """Main navigation for the active editorial workspace."""
+
 from django import template
 
 from core.editorial_dashboard import active_editorial_role, build_editorial_queues

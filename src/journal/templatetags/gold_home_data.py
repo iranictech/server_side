@@ -13,9 +13,10 @@ register = template.Library()
 
 def _published_articles(journal):
     from submission.models import Article, STAGE_PUBLISHED
-    return Article.objects.filter(
-        journal=journal, stage=STAGE_PUBLISHED
-    ).order_by("-date_published", "-pk")
+
+    return Article.objects.filter(journal=journal, stage=STAGE_PUBLISHED).order_by(
+        "-date_published", "-pk"
+    )
 
 
 @register.simple_tag
@@ -25,6 +26,7 @@ def gold_element_context(journal, element_name):
 
     if element_name == "Abstract Indexing":
         from plugins.abstract_indexing.models import AbstractIndexing
+
         return {
             "indexings": list(
                 AbstractIndexing.objects.filter(
@@ -37,7 +39,15 @@ def gold_element_context(journal, element_name):
         # GOLD_REAL_VIEW_COUNTS_V1
         # Total views = recorded view events + historical views.
         # Isolated to the Gold homepage; no database writes.
-        from django.db.models import Count, F, IntegerField, OuterRef, Q, Subquery, Value
+        from django.db.models import (
+            Count,
+            F,
+            IntegerField,
+            OuterRef,
+            Q,
+            Subquery,
+            Value,
+        )
         from django.db.models.functions import Coalesce
         from metrics.models import HistoricArticleAccess
         from core.homepage_elements.popular import logic
@@ -49,9 +59,11 @@ def gold_element_context(journal, element_name):
         except (ValueError, TypeError):
             limit = 4
 
-        historic_views = HistoricArticleAccess.objects.filter(
-            article_id=OuterRef("pk")
-        ).order_by().values("views")[:1]
+        historic_views = (
+            HistoricArticleAccess.objects.filter(article_id=OuterRef("pk"))
+            .order_by()
+            .values("views")[:1]
+        )
 
         articles = list(
             _published_articles(journal)
@@ -88,7 +100,9 @@ def gold_element_context(journal, element_name):
                     journal=journal,
                     article__journal=journal,
                     article__stage=STAGE_PUBLISHED,
-                ).select_related("article").order_by("sequence", "pk")
+                )
+                .select_related("article")
+                .order_by("sequence", "pk")
             ),
         }
 
@@ -106,9 +120,9 @@ def gold_current_issue_info(journal):
 
     from submission.models import STAGE_PUBLISHED
 
-    published = issue.articles.filter(
-        journal=journal, stage=STAGE_PUBLISHED
-    ).order_by("-date_published", "-pk")
+    published = issue.articles.filter(journal=journal, stage=STAGE_PUBLISHED).order_by(
+        "-date_published", "-pk"
+    )
     return {
         "issue": issue,
         "article_count": published.count(),
@@ -137,7 +151,9 @@ def gold_editor_in_chief(journal):
 
     member = (
         EditorialGroupMember.objects.filter(group=group)
-        .select_related("user").order_by("sequence", "pk").first()
+        .select_related("user")
+        .order_by("sequence", "pk")
+        .first()
     )
     if not member:
         return None

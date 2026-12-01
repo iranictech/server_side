@@ -100,7 +100,8 @@ class TestLogic(TestCase):
         self.client.force_login(self.proofreader)
         response = self.client.get(
             reverse(
-                "do_proofing", kwargs={"proofing_task_id": self.archived_proofing_task.pk}
+                "do_proofing",
+                kwargs={"proofing_task_id": self.archived_proofing_task.pk},
             )
         )
         self.assertEqual(

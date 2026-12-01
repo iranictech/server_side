@@ -29,15 +29,18 @@ class RolePermissionsTests(TestCase):
         cls.manager = helpers.create_user(
             "manager-permissions@example.com",
             roles=["journal-manager"],
-            journal=cls.journal_one, is_active=True,
+            journal=cls.journal_one,
+            is_active=True,
         )
         cls.editor = helpers.create_user(
             "editor-permissions@example.com",
             roles=["editor"],
-            journal=cls.journal_one, is_active=True,
+            journal=cls.journal_one,
+            is_active=True,
         )
         cls.regular = helpers.create_user(
-            "regular-permissions@example.com", is_active=True,
+            "regular-permissions@example.com",
+            is_active=True,
         )
 
         group, _ = models.SettingGroup.objects.get_or_create(name="permission")
@@ -67,7 +70,9 @@ class RolePermissionsTests(TestCase):
         request.user = user
         request.journal = journal or self.journal_one
         request.press = self.press
-        request.active_role_slug = "journal-manager" if user.pk == self.manager.pk else "editor"
+        request.active_role_slug = (
+            "journal-manager" if user.pk == self.manager.pk else "editor"
+        )
         return request
 
     def test_editor_cannot_update_permissions(self):

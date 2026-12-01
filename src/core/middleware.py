@@ -90,7 +90,8 @@ class ActiveRoleMiddleware(BaseMiddleware):
             core_models.AccountRole.objects.filter(
                 user=request.user,
                 journal=request.journal,
-            ).filter(Q(role__journal__isnull=True) | Q(role__journal=request.journal))
+            )
+            .filter(Q(role__journal__isnull=True) | Q(role__journal=request.journal))
             .select_related("role")
             .order_by("role__name", "role__slug")
         )
@@ -130,6 +131,7 @@ class ActiveRoleMiddleware(BaseMiddleware):
         # A custom role must not inherit author/editor/task powers from a
         # second native membership. Only audited endpoints are authorized.
         from core.gold_custom_roles import enforce_custom_route
+
         enforce_custom_route(request, view_kwargs)
 
 

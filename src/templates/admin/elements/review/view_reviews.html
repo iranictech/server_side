@@ -1,3 +1,4 @@
+{% load review_attachments %}
 <p>Please click 'View Review' below to view the peer review report.</p>
 
 <ul class="accordion" data-accordion data-allow-all-closed="true" data-multi-expand="true">
@@ -37,9 +38,11 @@
                             <b>{{ answer.element.name }}</b>
                             <br/>
                             {% if answer.edited_answer %}
-                            {{ answer.render_edited_answer|linebreaksbr }}
+                            {% render_review_answer answer access_code True as attachment_answer %}
+                            {{ attachment_answer|linebreaksbr }}
                             {% else %}
-                            {{ answer.render_answer|linebreaksbr }}
+                            {% render_review_answer answer access_code as attachment_answer %}
+                            {{ attachment_answer|linebreaksbr }}
                             {% endif %}
                             <br/>
                         </div>

@@ -1,4 +1,9 @@
-from core import role_permissions, gold_operation_permissions, gold_workflow_operations, gold_editor_assignment_permissions
+from core import (
+    role_permissions,
+    gold_operation_permissions,
+    gold_workflow_operations,
+    gold_editor_assignment_permissions,
+)
 
 __copyright__ = "Copyright 2017 Birkbeck, University of London"
 __author__ = "Martin Paul Eve & Andy Byers"
@@ -140,7 +145,11 @@ urlpatterns = [
         name="kanban_delete_note",
     ),
     # Manager URLS
-    re_path(r"^manager/metrics/$", metrics_views.journal_metrics_manager, name="journal_metrics_manager"),
+    re_path(
+        r"^manager/metrics/$",
+        metrics_views.journal_metrics_manager,
+        name="journal_metrics_manager",
+    ),
     re_path(r"^manager/$", core_views.manager_index, name="core_manager_index"),
     # Settings Management
     re_path(
@@ -188,10 +197,16 @@ urlpatterns = [
     ),
     # Role Management
     re_path(r"^manager/roles/$", core_views.roles, name="core_manager_roles"),
-    re_path(r"^manager/role-permissions/$", gold_operation_permissions.operation_matrix,
-            name="core_manager_role_workflow"),
-    re_path(r"^manager/role-permissions/operations/$", gold_operation_permissions.operation_matrix,
-            name="core_manager_role_operations"),
+    re_path(
+        r"^manager/role-permissions/$",
+        gold_operation_permissions.operation_matrix,
+        name="core_manager_role_workflow",
+    ),
+    re_path(
+        r"^manager/role-permissions/operations/$",
+        gold_operation_permissions.operation_matrix,
+        name="core_manager_role_operations",
+    ),
     re_path(
         r"^manager/roles/(?P<slug>[-\w.]+)/$", core_views.role, name="core_manager_role"
     ),
@@ -200,11 +215,19 @@ urlpatterns = [
         core_views.role_action,
         name="core_manager_role_action",
     ),
-    re_path(r"^role-tools/$", gold_operation_permissions.role_tools, name="core_role_tools"),
-    re_path(r"^role-tools/workflow/(?P<stage>[a-z_]+)/$", gold_workflow_operations.journal_queue,
-            name="core_gold_workflow_queue"),
-    re_path(r"^role-tools/workflow/article/(?P<article_id>\d+)/editors/$",
-            gold_editor_assignment_permissions.assignment_panel, name="core_gold_editor_assignments"),
+    re_path(
+        r"^role-tools/$", gold_operation_permissions.role_tools, name="core_role_tools"
+    ),
+    re_path(
+        r"^role-tools/workflow/(?P<stage>[a-z_]+)/$",
+        gold_workflow_operations.journal_queue,
+        name="core_gold_workflow_queue",
+    ),
+    re_path(
+        r"^role-tools/workflow/article/(?P<article_id>\d+)/editors/$",
+        gold_editor_assignment_permissions.assignment_panel,
+        name="core_gold_editor_assignments",
+    ),
     # Users
     re_path(r"^manager/user/$", core_views.users, name="core_manager_users"),
     re_path(

@@ -737,13 +737,17 @@ class Account(AbstractBaseUser, PermissionsMixin):
 
     def add_account_role(self, role_slug, journal):
         role = Role.objects.get(slug=role_slug)
-        if role.journal_id is not None and role.journal_id != getattr(journal, "pk", None):
+        if role.journal_id is not None and role.journal_id != getattr(
+            journal, "pk", None
+        ):
             raise ValidationError("Role belongs to another journal.")
         return AccountRole.objects.get_or_create(role=role, user=self, journal=journal)
 
     def remove_account_role(self, role_slug, journal):
         role = Role.objects.get(slug=role_slug)
-        if role.journal_id is not None and role.journal_id != getattr(journal, "pk", None):
+        if role.journal_id is not None and role.journal_id != getattr(
+            journal, "pk", None
+        ):
             raise ValidationError("Role belongs to another journal.")
         AccountRole.objects.get(role=role, user=self, journal=journal).delete()
 
@@ -834,9 +838,8 @@ class Account(AbstractBaseUser, PermissionsMixin):
         if journal is not None:
             return self.check_role(journal, "editor")
 
-        return (
-            self.is_editor_in_chief(request)
-            or self.has_active_role(request, LEGACY_EDITOR)
+        return self.is_editor_in_chief(request) or self.has_active_role(
+            request, LEGACY_EDITOR
         )
 
     def is_editor_in_chief(self, request):
@@ -1092,7 +1095,10 @@ class PasswordResetToken(models.Model):
 class Role(models.Model):
     # NULL denotes the installed global role catalogue; new roles are journal-owned.
     journal = models.ForeignKey(
-        "journal.Journal", null=True, blank=True, on_delete=models.CASCADE,
+        "journal.Journal",
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
         related_name="custom_roles",
     )
     name = models.CharField(
@@ -1130,7 +1136,11 @@ class AccountRole(models.Model):
     )
 
     def validate_role_scope(self):
-        if self.role_id and self.role.journal_id is not None and self.role.journal_id != self.journal_id:
+        if (
+            self.role_id
+            and self.role.journal_id is not None
+            and self.role.journal_id != self.journal_id
+        ):
             raise ValidationError("A custom role can only belong to its own journal.")
 
     def clean(self):
@@ -3459,6 +3469,7 @@ class Location(models.Model):
 
 class JournalRolePermission(models.Model):
     """Explicit permission grant, scoped to a journal and existing role."""
+
     journal = models.ForeignKey("journal.Journal", on_delete=models.CASCADE)
     role = models.ForeignKey(Role, on_delete=models.CASCADE)
     code = models.CharField(max_length=100)
@@ -3469,6 +3480,7 @@ class JournalRolePermission(models.Model):
 
 class JournalRolePermissionChange(models.Model):
     """Record permission changes made through the permission engine."""
+
     journal = models.ForeignKey("journal.Journal", on_delete=models.CASCADE)
     role = models.ForeignKey(Role, null=True, on_delete=models.SET_NULL)
     actor = models.ForeignKey(Account, null=True, on_delete=models.SET_NULL)

@@ -687,10 +687,7 @@ def get_settings_to_edit(display_group, journal, user):
         ]
         setting_group = "styling"
 
-        if (
-            journal
-            and journal.get_setting("general", "journal_theme") == "gold"
-        ):
+        if journal and journal.get_setting("general", "journal_theme") == "gold":
             from core.gold_theme_colors import GOLD_COLOR_TOKENS
 
             for name, token, label, default in GOLD_COLOR_TOKENS:
@@ -875,6 +872,7 @@ def handle_email_change(request, email_address, next_url=""):
 def handle_add_users_to_role(users, role, request):
     role = models.Role.objects.get(pk=role)
     from core.gold_custom_roles import require_membership_change
+
     require_membership_change(request, role, request.journal)
     users = models.Account.objects.filter(pk__in=users)
 
