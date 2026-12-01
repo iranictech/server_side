@@ -34,32 +34,21 @@ def inspect_sandbox_pdf_upload(deposit_id, client):
     """
 
     if type(deposit_id) is not int or deposit_id <= 0:
-        raise ZenodoUploadRecoveryError(
-            "Invalid local deposit ID"
-        )
+        raise ZenodoUploadRecoveryError("Invalid local deposit ID")
 
     deposit = ZenodoDeposit.objects.get(pk=deposit_id)
 
     if not deposit.is_sandbox:
-        raise ZenodoUploadRecoveryError(
-            "Production deposits are not supported"
-        )
+        raise ZenodoUploadRecoveryError("Production deposits are not supported")
 
     if deposit.status not in (
         ZenodoDeposit.Status.UNKNOWN,
         ZenodoDeposit.Status.UPLOADING,
     ):
-        raise ZenodoUploadRecoveryError(
-            "Deposit is not in an uncertain upload state"
-        )
+        raise ZenodoUploadRecoveryError("Deposit is not in an uncertain upload state")
 
-    if (
-        type(deposit.deposition_id) is not int
-        or deposit.deposition_id <= 0
-    ):
-        raise ZenodoUploadRecoveryError(
-            "Remote deposition ID is unknown"
-        )
+    if type(deposit.deposition_id) is not int or deposit.deposition_id <= 0:
+        raise ZenodoUploadRecoveryError("Remote deposition ID is unknown")
 
     filename = deposit.upload_filename
     size = deposit.upload_size
@@ -90,13 +79,9 @@ def inspect_sandbox_pdf_upload(deposit_id, client):
     }
 
     try:
-        remote = client.get_deposition(
-            deposit.deposition_id
-        )
+        remote = client.get_deposition(deposit.deposition_id)
 
-        validate_sandbox_remote_draft(
-            deposit, remote
-        )
+        validate_sandbox_remote_draft(deposit, remote)
 
     except (ZenodoError, ZenodoUploadValidationError):
         result["reason"] = "remote_validation_failed"
@@ -109,11 +94,10 @@ def inspect_sandbox_pdf_upload(deposit_id, client):
         return result
 
     matching_names = [
-        item for item in files
+        item
+        for item in files
         if isinstance(item, dict)
-        and (
-            item.get("filename") or item.get("key")
-        ) == filename
+        and (item.get("filename") or item.get("key")) == filename
     ]
 
     if not matching_names:
@@ -124,17 +108,14 @@ def inspect_sandbox_pdf_upload(deposit_id, client):
         result["reason"] = "ambiguous_remote_files"
         return result
 
-    if _remote_file_matches(
-        remote, filename, size, checksum
-    ):
+    if _remote_file_matches(remote, filename, size, checksum):
         result["outcome"] = "verified"
         result["reason"] = "fingerprint_matched"
     else:
         item = matching_names[0]
 
-        if (
-            type(item.get("filesize")) is not int
-            or not isinstance(item.get("checksum"), str)
+        if type(item.get("filesize")) is not int or not isinstance(
+            item.get("checksum"), str
         ):
             result["reason"] = "remote_fingerprint_incomplete"
         else:

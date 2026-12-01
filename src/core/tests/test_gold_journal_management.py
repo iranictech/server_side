@@ -1,4 +1,5 @@
 """Regression tests for the four protected managerial sections."""
+
 from unittest.mock import patch
 
 from django.core.exceptions import PermissionDenied
@@ -12,8 +13,10 @@ from comms import views as news_views, models as news_models
 from cron import views as cron_views
 from journal import views as journal_views, metrics_views
 from security.journal_management import (
-    can_manage_journal, journal_management_required,
-    require_manager_role_change, require_protected_account_admin,
+    can_manage_journal,
+    journal_management_required,
+    require_manager_role_change,
+    require_protected_account_admin,
 )
 from security.templatetags.securitytags import can_manage_journal_settings
 from core.homepage_elements.featured import views as featured
@@ -31,24 +34,35 @@ class JournalManagementTests(TestCase):
                 slug=role, defaults={"name": role.replace("-", " ").title()}
             )
         cls.manager = helpers.create_user(
-            "boundary-manager@example.com", roles=["journal-manager", "editor-in-chief"],
-            journal=cls.one, is_active=True,
+            "boundary-manager@example.com",
+            roles=["journal-manager", "editor-in-chief"],
+            journal=cls.one,
+            is_active=True,
         )
         cls.chief = helpers.create_user(
-            "boundary-chief@example.com", roles=["editor-in-chief"],
-            journal=cls.one, is_active=True,
+            "boundary-chief@example.com",
+            roles=["editor-in-chief"],
+            journal=cls.one,
+            is_active=True,
         )
         cls.editor = helpers.create_user(
-            "boundary-editor@example.com", roles=["editor"],
-            journal=cls.one, is_active=True,
+            "boundary-editor@example.com",
+            roles=["editor"],
+            journal=cls.one,
+            is_active=True,
         )
         cls.reviewer = helpers.create_user(
-            "boundary-reviewer@example.com", roles=["reviewer"],
-            journal=cls.one, is_active=True,
+            "boundary-reviewer@example.com",
+            roles=["reviewer"],
+            journal=cls.one,
+            is_active=True,
         )
         cls.staff = helpers.create_user(
-            "boundary-staff@example.com", roles=["editor-in-chief"],
-            journal=cls.one, is_staff=True, is_active=True,
+            "boundary-staff@example.com",
+            roles=["editor-in-chief"],
+            journal=cls.one,
+            is_staff=True,
+            is_active=True,
         )
         cls.manager_role = models.Role.objects.get(slug="journal-manager")
 
@@ -62,7 +76,9 @@ class JournalManagementTests(TestCase):
         return request
 
     def test_role_and_journal_are_both_required(self):
-        self.assertTrue(can_manage_journal(self.request(self.manager, "journal-manager")))
+        self.assertTrue(
+            can_manage_journal(self.request(self.manager, "journal-manager"))
+        )
         for actor, role, journal in [
             (self.manager, "editor-in-chief", self.one),
             (self.manager, None, self.one),
@@ -88,6 +104,7 @@ class JournalManagementTests(TestCase):
         @journal_management_required
         def existing_view(request):
             return HttpResponse("legacy")
+
         request = self.request(self.staff, None)
         request.journal = None
         self.assertEqual(existing_view(request).status_code, 200)
@@ -101,38 +118,57 @@ class JournalManagementTests(TestCase):
             (views.edit_settings_group, {"display_group": "styling"}),
             (views.edit_settings_group, {"display_group": "images"}),
             (views.edit_settings_group, {"display_group": "editorial"}),
-            (views.settings_home, {}), (views.journal_home_order, {}),
-            (views.contacts, {}), (views.edit_contacts, {"contact_id": 99}),
-            (views.contacts_order, {}), (views.editorial_team, {}),
+            (views.settings_home, {}),
+            (views.journal_home_order, {}),
+            (views.contacts, {}),
+            (views.edit_contacts, {"contact_id": 99}),
+            (views.contacts_order, {}),
+            (views.editorial_team, {}),
             (views.edit_editorial_group, {"group_id": 99}),
             (views.add_member_to_group, {"group_id": 99}),
             (views.editorial_ordering, {"type_to_order": "group"}),
             (views.editorial_ordering, {"type_to_order": "member", "group_id": 99}),
             (views.email_templates, {}),
-            (cms_views.index, {}), (cms_views.page_manage, {"page_id": 99}),
-            (cms_views.nav, {"nav_id": 99}), (cms_views.file_list, {}),
-            (cms_views.file_upload, {}), (cms_views.submission_items, {}),
+            (cms_views.index, {}),
+            (cms_views.page_manage, {"page_id": 99}),
+            (cms_views.nav, {"nav_id": 99}),
+            (cms_views.file_list, {}),
+            (cms_views.file_upload, {}),
+            (cms_views.submission_items, {}),
             (cms_views.order_submission_items, {}),
             (cms_views.edit_or_create_submission_item, {"item_id": 99}),
-            (news_views.manage_news_list, {}), (news_views.manage_news, {"news_pk": 99}),
-            (cron_views.reminders_index, {}), (cron_views.manage_reminder, {"reminder_id": 99}),
-            (cron_views.create_template, {"reminder_id": 99, "template_name": "example"}),
+            (news_views.manage_news_list, {}),
+            (news_views.manage_news, {"news_pk": 99}),
+            (cron_views.reminders_index, {}),
+            (cron_views.manage_reminder, {"reminder_id": 99}),
+            (
+                cron_views.create_template,
+                {"reminder_id": 99, "template_name": "example"},
+            ),
             (cron_views.readers_index, {}),
             (journal_views.journal_footer_settings, {}),
             (metrics_views.journal_metrics_manager, {}),
-            (featured.featured_articles_order, {}), (home_news.news_config, {}),
+            (featured.featured_articles_order, {}),
+            (home_news.news_config, {}),
         )
-        for actor, role in ((self.chief, "editor-in-chief"), (self.editor, "editor"),
-                            (self.manager, "editor-in-chief"),
-                            (self.reviewer, "reviewer")):
+        for actor, role in (
+            (self.chief, "editor-in-chief"),
+            (self.editor, "editor"),
+            (self.manager, "editor-in-chief"),
+            (self.reviewer, "reviewer"),
+        ):
             for method in ("get", "post"):
                 for view, kwargs in protected:
-                    with self.subTest(actor=actor.pk, method=method, view=view.__name__, kwargs=kwargs):
+                    with self.subTest(
+                        actor=actor.pk, method=method, view=view.__name__, kwargs=kwargs
+                    ):
                         with self.assertRaises(PermissionDenied):
                             view(self.request(actor, role, method), **kwargs)
 
     @patch("core.views.render", return_value=HttpResponse("OK"))
-    def test_active_manager_can_use_email_templates_and_advanced_settings(self, mocked_render):
+    def test_active_manager_can_use_email_templates_and_advanced_settings(
+        self, mocked_render
+    ):
         request = self.request(self.manager, "journal-manager")
         self.assertEqual(views.email_templates(request).status_code, 200)
         self.assertEqual(views.settings_index(request).status_code, 200)
@@ -148,7 +184,9 @@ class JournalManagementTests(TestCase):
         with self.assertRaises(PermissionDenied):
             views.role_action(request, "journal-manager", self.editor.pk, "add")
         with self.assertRaises(PermissionDenied):
-            logic.handle_add_users_to_role([self.editor.pk], self.manager_role.pk, request)
+            logic.handle_add_users_to_role(
+                [self.editor.pk], self.manager_role.pk, request
+            )
         self.assertFalse(self.editor.is_journal_manager(self.one))
 
     def test_nonstaff_cannot_modify_privileged_account(self):
@@ -162,22 +200,33 @@ class JournalManagementTests(TestCase):
     def test_manager_cannot_edit_news_belonging_to_other_journal(self):
         news = news_models.NewsItem.objects.create(
             content_type=ContentType.objects.get_for_model(self.two),
-            object_id=self.two.pk, posted_by=self.manager,
-            title="Other journal", body="Other journal news",
+            object_id=self.two.pk,
+            posted_by=self.manager,
+            title="Other journal",
+            body="Other journal news",
         )
         with self.assertRaises(Http404):
-            news_views.manage_news(self.request(self.manager, "journal-manager"), news_pk=news.pk)
+            news_views.manage_news(
+                self.request(self.manager, "journal-manager"), news_pk=news.pk
+            )
 
     def test_featured_scientific_note_access_not_home_configuration(self):
-        request = self.request(self.chief, "editor-in-chief", "post", data={"article_id": 99})
+        request = self.request(
+            self.chief, "editor-in-chief", "post", data={"article_id": 99}
+        )
         with self.assertRaises(PermissionDenied):
             featured.featured_articles(request)
-        request = self.request(self.chief, "editor-in-chief", "post",
-                               data={"save_note": "invalid"})
+        request = self.request(
+            self.chief, "editor-in-chief", "post", data={"save_note": "invalid"}
+        )
         with self.assertRaises(Http404):
             featured.featured_articles(request)
-        request = self.request(self.chief, "editor-in-chief", "post",
-                               data={"save_note": "99", "delete": "99"})
+        request = self.request(
+            self.chief,
+            "editor-in-chief",
+            "post",
+            data={"save_note": "99", "delete": "99"},
+        )
         with self.assertRaises(PermissionDenied):
             featured.featured_articles(request)
 

@@ -42,24 +42,18 @@ class ProductionMetadataError(ValueError):
     pass
 
 
-DOI_PATTERN = re.compile(
-    r"10\.\d{4,9}/[^\s]+"
-)
+DOI_PATTERN = re.compile(r"10\.\d{4,9}/[^\s]+")
 
 
 @dataclass(frozen=True)
 class ProductionEligibility:
-
     eligible: bool
     reason: str
     doi: str | None = None
     mode: str | None = None
 
 
-def check_production_eligibility(
-    article, *, check_existing=True
-):
-
+def check_production_eligibility(article, *, check_existing=True):
     def reject(reason):
         return ProductionEligibility(False, reason)
 
@@ -90,10 +84,13 @@ def check_production_eligibility(
     ).exists():
         return reject("Public local PDF is missing")
 
-    if check_existing and ZenodoDeposit.objects.filter(
-        article_id=article.pk,
-        is_sandbox=False,
-    ).exists():
+    if (
+        check_existing
+        and ZenodoDeposit.objects.filter(
+            article_id=article.pk,
+            is_sandbox=False,
+        ).exists()
+    ):
         return reject("Production deposit already exists")
 
     identifiers = list(
@@ -108,16 +105,10 @@ def check_production_eligibility(
 
     if not identifiers:
         if not zenodo_new_doi_enabled(article.journal):
-            return reject(
-                "New Zenodo DOI registration is disabled for this journal"
-            )
+            return reject("New Zenodo DOI registration is disabled for this journal")
 
-        if default_doi_provider(article.journal) not in (
-            "zenodo", "manual"
-        ):
-            return reject(
-                "Journal DOI provider is not Zenodo or Manual"
-            )
+        if default_doi_provider(article.journal) not in ("zenodo", "manual"):
+            return reject("Journal DOI provider is not Zenodo or Manual")
 
         return ProductionEligibility(
             True,
@@ -126,14 +117,10 @@ def check_production_eligibility(
         )
 
     if len(identifiers) != 1:
-        return reject(
-            "Multiple DOI identifiers require manual review"
-        )
+        return reject("Multiple DOI identifiers require manual review")
 
     if not zenodo_archive_enabled(article.journal):
-        return reject(
-            "Archiving articles with existing DOI is disabled"
-        )
+        return reject("Archiving articles with existing DOI is disabled")
 
     identifier = identifiers[0]
     doi = identifier.identifier
@@ -157,9 +144,7 @@ def check_production_eligibility(
     }
 
     if not status or status.message not in accepted:
-        return reject(
-            "Crossref registration is not locally confirmed"
-        )
+        return reject("Crossref registration is not locally confirmed")
 
     return ProductionEligibility(
         True,
@@ -169,10 +154,7 @@ def check_production_eligibility(
     )
 
 
-def build_production_metadata(
-    article, *, check_existing=True
-):
-
+def build_production_metadata(article, *, check_existing=True):
     result = check_production_eligibility(
         article,
         check_existing=check_existing,
@@ -185,18 +167,11 @@ def build_production_metadata(
     abstract = normalize_text(article.abstract)
 
     if not title or not abstract:
-        raise ProductionMetadataError(
-            "Title or abstract is missing"
-        )
+        raise ProductionMetadataError("Title or abstract is missing")
 
-    creators = [
-        map_author(author)
-        for author in article.frozenauthor_set.all()
-    ]
+    creators = [map_author(author) for author in article.frozenauthor_set.all()]
 
-    license_id = resolve_zenodo_license(
-        article.license
-    )
+    license_id = resolve_zenodo_license(article.license)
 
     metadata = journal_article_metadata(
         title=title,
@@ -207,12 +182,10 @@ def build_production_metadata(
     )
 
     if result.mode == "existing_doi":
-
         metadata.pop("prereserve_doi", None)
         metadata["doi"] = result.doi
 
     else:
-
         metadata.pop("doi", None)
         metadata["prereserve_doi"] = True
 
@@ -220,36 +193,25 @@ def build_production_metadata(
 
 
 @transaction.atomic
-def prepare_production_deposit(
-    article_id, *, confirmed=False
-):
-
+def prepare_production_deposit(article_id, *, confirmed=False):
     if not getattr(
         settings,
         "ZENODO_PRODUCTION_WRITE_ENABLED",
         False,
     ):
-        raise ProductionMetadataError(
-            "Production operations are disabled"
-        )
+        raise ProductionMetadataError("Production operations are disabled")
 
     if confirmed is not True:
-        raise ProductionMetadataError(
-            "Explicit confirmation is required"
-        )
+        raise ProductionMetadataError("Explicit confirmation is required")
 
-    article = Article.objects.select_for_update().get(
-        pk=article_id
-    )
+    article = Article.objects.select_for_update().get(pk=article_id)
 
     from identifiers.zenodo_production_permissions import (
         is_production_article_allowed,
     )
 
     if not is_production_article_allowed(article):
-        raise ProductionMetadataError(
-            "Article is not approved for Production"
-        )
+        raise ProductionMetadataError("Article is not approved for Production")
 
     metadata = build_production_metadata(article)
 

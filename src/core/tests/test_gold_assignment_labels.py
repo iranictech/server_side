@@ -1,4 +1,5 @@
 """Assignment-facing role labels, without changes to persisted email settings."""
+
 from unittest.mock import patch
 
 from django.contrib import messages
@@ -51,8 +52,13 @@ class AssignmentLabelTests(TestCase):
         )
 
     def test_legacy_templates_display_correct_role_without_db_changes(self):
-        setting_handler.save_setting("email", "editor_assignment", self.journal, LEGACY_BODY)
-        for slug, label in (("editor", "Editor-in-Chief"), ("section-editor", "Section Editor")):
+        setting_handler.save_setting(
+            "email", "editor_assignment", self.journal, LEGACY_BODY
+        )
+        for slug, label in (
+            ("editor", "Editor-in-Chief"),
+            ("section-editor", "Section Editor"),
+        ):
             with self.subTest(slug=slug):
                 assignment = self.make_assignment(slug)
                 form = logic.assignment_email_form(
@@ -62,7 +68,9 @@ class AssignmentLabelTests(TestCase):
                 self.assertIn(f"serve as {label}", form.fields["body"].initial)
                 self.assertNotIn("as an editor to", form.fields["body"].initial)
         self.assertEqual(
-            setting_handler.get_setting("email", "editor_assignment", self.journal).value,
+            setting_handler.get_setting(
+                "email", "editor_assignment", self.journal
+            ).value,
             LEGACY_BODY,
         )
 
@@ -79,7 +87,10 @@ class AssignmentLabelTests(TestCase):
         assignment = self.make_assignment("editor")
         body = "<p>Manually entered editor text.</p>"
         form = logic.assignment_email_form(
-            self.request(), self.article, assignment.editor, assignment,
+            self.request(),
+            self.article,
+            assignment.editor,
+            assignment,
             {"subject": "Test", "body": body},
         )
         self.assertTrue(form.is_valid(), form.errors)
@@ -90,19 +101,28 @@ class AssignmentLabelTests(TestCase):
             (self.chief, "editor-in-chief", "Editor-in-Chief"),
             (self.section, "section-editor", "Section Editor"),
         ):
-            with self.subTest(slug=slug), patch("review.views.messages.add_message") as msg:
+            with (
+                self.subTest(slug=slug),
+                patch("review.views.messages.add_message") as msg,
+            ):
                 req = self.request(write=True)
                 response = views.assign_editor(req, self.article.pk, user.pk, slug)
                 self.assertEqual(response.status_code, 302)
                 msg.assert_called_once_with(
-                    req, messages.SUCCESS,
+                    req,
+                    messages.SUCCESS,
                     f"{user.full_name()} added as {label}.",
                 )
 
     def test_duplicate_is_warning_not_success(self):
         assignment = self.make_assignment("editor")
         with patch("review.views.messages.add_message") as msg:
-            views.assign_editor(self.request(write=True), self.article.pk, assignment.editor_id, "editor-in-chief")
+            views.assign_editor(
+                self.request(write=True),
+                self.article.pk,
+                assignment.editor_id,
+                "editor-in-chief",
+            )
             self.assertEqual(msg.call_count, 1)
             self.assertEqual(msg.call_args.args[1], messages.WARNING)
             self.assertIn("already assigned as Editor-in-Chief", msg.call_args.args[2])

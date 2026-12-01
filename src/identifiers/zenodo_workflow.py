@@ -33,12 +33,7 @@ def begin_sandbox_deposit(article_id):
     """
 
     with transaction.atomic():
-
-        article = (
-            Article.objects
-            .select_for_update()
-            .get(pk=article_id)
-        )
+        article = Article.objects.select_for_update().get(pk=article_id)
 
         result = check_zenodo_eligibility(
             article,
@@ -70,20 +65,15 @@ def claim_sandbox_draft_creation(deposit_id):
     if type(deposit_id) is not int or deposit_id <= 0:
         raise ZenodoWorkflowError("Invalid deposit ID")
 
-    updated = (
-        ZenodoDeposit.objects.filter(
-            pk=deposit_id,
-            is_sandbox=True,
-            status=ZenodoDeposit.Status.READY,
-            deposition_id__isnull=True,
-        )
-        .update(status=ZenodoDeposit.Status.CREATING)
-    )
+    updated = ZenodoDeposit.objects.filter(
+        pk=deposit_id,
+        is_sandbox=True,
+        status=ZenodoDeposit.Status.READY,
+        deposition_id__isnull=True,
+    ).update(status=ZenodoDeposit.Status.CREATING)
 
     if updated != 1:
-        raise ZenodoWorkflowError(
-            "Deposit is not READY or cannot be claimed"
-        )
+        raise ZenodoWorkflowError("Deposit is not READY or cannot be claimed")
 
     return ZenodoDeposit.objects.get(pk=deposit_id)
 
@@ -107,10 +97,7 @@ def create_sandbox_remote_draft(deposit_id, client):
         if not isinstance(draft, Draft):
             raise ZenodoError("Unexpected draft result")
 
-        if (
-            type(draft.deposition_id) is not int
-            or draft.deposition_id <= 0
-        ):
+        if type(draft.deposition_id) is not int or draft.deposition_id <= 0:
             raise ZenodoError("Invalid remote deposition ID")
 
         if (
@@ -179,9 +166,7 @@ def create_sandbox_remote_draft(deposit_id, client):
     return ZenodoDeposit.objects.get(pk=deposit_id)
 
 
-def claim_sandbox_pdf_upload(
-    deposit_id, *, filename, size, checksum
-):
+def claim_sandbox_pdf_upload(deposit_id, *, filename, size, checksum):
     """
     Atomically claim a PDF upload and persist its fingerprint.
 
@@ -206,10 +191,7 @@ def claim_sandbox_pdf_upload(
     if type(size) is not int or size <= 0:
         raise ZenodoWorkflowError("Invalid PDF size")
 
-    if (
-        not isinstance(checksum, str)
-        or re.fullmatch(r"[0-9a-f]{32}", checksum) is None
-    ):
+    if not isinstance(checksum, str) or re.fullmatch(r"[0-9a-f]{32}", checksum) is None:
         raise ZenodoWorkflowError("Invalid PDF checksum")
 
     updated = (
@@ -233,8 +215,7 @@ def claim_sandbox_pdf_upload(
 
     if updated != 1:
         raise ZenodoWorkflowError(
-            "Deposit is not eligible for PDF upload "
-            "or has already been claimed"
+            "Deposit is not eligible for PDF upload or has already been claimed"
         )
 
     return ZenodoDeposit.objects.get(pk=deposit_id)

@@ -1,4 +1,5 @@
 """Verify actual concurrent draft approvals with separate PostgreSQL transactions."""
+
 import queue
 import threading
 import time
@@ -9,11 +10,13 @@ from django.test import Client, TransactionTestCase, skipUnlessDBFeature
 from django.urls import reverse
 
 from core.tests.test_gold_object_scope_validation import (
-    ObjectScopeFixtures, close_test_response,
+    ObjectScopeFixtures,
+    close_test_response,
 )
 from review.models import DecisionDraft, EditorAssignment
 from utils.testing import helpers
 from utils.shared import clear_cache
+
 
 @skipUnlessDBFeature("has_select_for_update")
 class ConcurrentDecisionApproval(TransactionTestCase):
@@ -37,19 +40,28 @@ class ConcurrentDecisionApproval(TransactionTestCase):
         self.local_draft.decision = "decline"
         self.local_draft.save()
         second_editor = helpers.create_user(
-            "scope-concurrent-section@example.com", ["section-editor"],
-            self.one, is_active=True,
+            "scope-concurrent-section@example.com",
+            ["section-editor"],
+            self.one,
+            is_active=True,
         )
         EditorAssignment.objects.create(
-            article=self.local, editor=second_editor, editor_type="section-editor",
+            article=self.local,
+            editor=second_editor,
+            editor_type="section-editor",
         )
         competing = DecisionDraft.objects.create(
-            article=self.local, editor=self.chief, section_editor=second_editor,
-            decision="accept", email_message="Synthetic competing proposal",
+            article=self.local,
+            editor=self.chief,
+            section_editor=second_editor,
+            decision="accept",
+            email_message="Synthetic competing proposal",
         )
         chief = self.client_as(self.chief, "editor-in-chief")
         manager = self.client_as(self.manager, "journal-manager")
-        first_url = reverse("review_manage_draft", args=[self.local.pk, self.local_draft.pk])
+        first_url = reverse(
+            "review_manage_draft", args=[self.local.pk, self.local_draft.pk]
+        )
         second_url = reverse("review_manage_draft", args=[self.local.pk, competing.pk])
         emitted = threading.Event()
         release = threading.Event()
@@ -74,7 +86,11 @@ class ConcurrentDecisionApproval(TransactionTestCase):
                 # using pg_stat_activity's possibly truncated query text.
                 if "FOR UPDATE" in sql.upper() and "submission_article" in sql.lower():
                     raw = context["connection"].connection
-                    pid = raw.get_backend_pid() if hasattr(raw, "get_backend_pid") else raw.info.backend_pid
+                    pid = (
+                        raw.get_backend_pid()
+                        if hasattr(raw, "get_backend_pid")
+                        else raw.info.backend_pid
+                    )
                     lock_pid[label] = pid
                     lock_sql_size[label] = len(sql.encode("utf-8"))
                     lock_attempt[label].set()
@@ -82,9 +98,13 @@ class ConcurrentDecisionApproval(TransactionTestCase):
 
             try:
                 with connections["default"].execute_wrapper(observe):
-                    response = client.post(url, {
-                        "accept_draft": "1", "email_message": "Synthetic concurrency test",
-                    })
+                    response = client.post(
+                        url,
+                        {
+                            "accept_draft": "1",
+                            "email_message": "Synthetic concurrency test",
+                        },
+                    )
                 outputs.put((label, response.status_code))
                 close_test_response(response)
             except BaseException as exc:
@@ -92,15 +112,25 @@ class ConcurrentDecisionApproval(TransactionTestCase):
             finally:
                 connections.close_all()
 
-        one = threading.Thread(target=approve, args=("first", chief, first_url), daemon=True)
-        two = threading.Thread(target=approve, args=("second", manager, second_url), daemon=True)
+        one = threading.Thread(
+            target=approve, args=("first", chief, first_url), daemon=True
+        )
+        two = threading.Thread(
+            target=approve, args=("second", manager, second_url), daemon=True
+        )
         lock_observed = False
-        with patch("review.views.event_logic.Events.raise_event", side_effect=dispatch) as event:
+        with patch(
+            "review.views.event_logic.Events.raise_event", side_effect=dispatch
+        ) as event:
             one.start()
             try:
-                self.assertTrue(emitted.wait(15), "First real decision did not reach event dispatch")
-                self.assertTrue(lock_attempt["first"].is_set(),
-                                "First approval did not issue an article row lock")
+                self.assertTrue(
+                    emitted.wait(15), "First real decision did not reach event dispatch"
+                )
+                self.assertTrue(
+                    lock_attempt["first"].is_set(),
+                    "First approval did not issue an article row lock",
+                )
                 two.start()
                 # Wait until the second HTTP request actually reaches the
                 # row-lock query, or returns without reaching it.
@@ -127,12 +157,27 @@ class ConcurrentDecisionApproval(TransactionTestCase):
                 if two.ident is not None:
                     two.join(30)
             result = dict(outputs.queue)
-            print("CONCURRENCY:", "backend_pids=", lock_pid, "sql_bytes=", lock_sql_size,
-                  "first_blocks_second=", lock_observed, "http_status=", result,
-                  "errors=", list(errors.queue), flush=True)
-            self.assertFalse(one.is_alive() or two.is_alive(), "Requests did not finish")
+            print(
+                "CONCURRENCY:",
+                "backend_pids=",
+                lock_pid,
+                "sql_bytes=",
+                lock_sql_size,
+                "first_blocks_second=",
+                lock_observed,
+                "http_status=",
+                result,
+                "errors=",
+                list(errors.queue),
+                flush=True,
+            )
+            self.assertFalse(
+                one.is_alive() or two.is_alive(), "Requests did not finish"
+            )
             self.assertTrue(errors.empty(), list(errors.queue))
-            self.assertTrue(lock_observed, "No actual competing article lock from first backend")
+            self.assertTrue(
+                lock_observed, "No actual competing article lock from first backend"
+            )
             self.assertEqual(result.get("first"), 302)
             self.assertIn(result.get("second"), (403, 404))
             self.assertEqual(event.call_count, 1)

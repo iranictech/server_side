@@ -577,7 +577,9 @@ class ReviewAssignmentAnswer(models.Model):
             if access_code:
                 uri = f"{uri}?{urlencode({'access_code': access_code})}"
             to_render = format_html(
-                '<a href="{}" rel="noreferrer">{}</a>', uri, mark_safe(to_render or ""),
+                '<a href="{}" rel="noreferrer">{}</a>',
+                uri,
+                mark_safe(to_render or ""),
             )
 
         return mark_safe(to_render)

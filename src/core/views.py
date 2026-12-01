@@ -329,7 +329,8 @@ def switch_active_role(request, role_slug):
         target = urlsplit(next_url)
         params = parse_qs(target.query, keep_blank_values=True)
         if target.path == reverse("core_dashboard") and (
-            set(params) & {"scope", "queue", "work", "q", "sort", "direction", "size", "page"}
+            set(params)
+            & {"scope", "queue", "work", "q", "sort", "direction", "size", "page"}
         ):
             return redirect(reverse("core_dashboard"))
         return redirect(next_url)
@@ -864,7 +865,10 @@ def dashboard(request):
     :param request: HttpRequest object
     :return: HttpResponse object
     """
-    if getattr(getattr(request, "active_role", None), "journal_id", None) is not None and not request.user.is_staff:
+    if (
+        getattr(getattr(request, "active_role", None), "journal_id", None) is not None
+        and not request.user.is_staff
+    ):
         return redirect("core_role_tools")
     # The new workspace is scoped to the actual active editorial role.
     from core import editorial_dashboard, gold_main_workspace
@@ -2388,8 +2392,10 @@ def editorial_ordering(request, type_to_order, group_id=None):
         if request.method != "POST" or group_id is not None:
             return HttpResponseBadRequest("Invalid section order request.")
         return operation_permissions.reorder_objects(
-            request, submission_models.Section.objects.filter(journal=request.journal),
-            "section[]", "sequence",
+            request,
+            submission_models.Section.objects.filter(journal=request.journal),
+            "section[]",
+            "sequence",
         )
     return _legacy_editorial_ordering(request, type_to_order, group_id)
 
@@ -2589,22 +2595,36 @@ def section_list(request):
         ids = request.POST.getlist("delete")
         if len(ids) != 1 or not ids[0].isdigit():
             return HttpResponseBadRequest("Invalid section.")
-        section_to_delete = get_object_or_404(section_objects.select_for_update(), pk=ids[0])
-        if (section_to_delete.article_count() or
-                submission_models.SubmissionConfiguration.objects.filter(
-                    default_section=section_to_delete,
-                ).exclude(journal=request.journal).exists()):
-            messages.add_message(request, messages.WARNING, _(
-                "You cannot remove a section that contains articles or is used by another journal."
-            ))
+        section_to_delete = get_object_or_404(
+            section_objects.select_for_update(), pk=ids[0]
+        )
+        if (
+            section_to_delete.article_count()
+            or submission_models.SubmissionConfiguration.objects.filter(
+                default_section=section_to_delete,
+            )
+            .exclude(journal=request.journal)
+            .exists()
+        ):
+            messages.add_message(
+                request,
+                messages.WARNING,
+                _(
+                    "You cannot remove a section that contains articles or is used by another journal."
+                ),
+            )
         else:
             section_to_delete.delete()
         return redirect(reverse("core_manager_sections"))
 
-    return render(request, "core/manager/sections/section_list.html", {
-        "section_objects": section_objects,
-        "operation_access": operation_permissions.flags(request, "sections"),
-    })
+    return render(
+        request,
+        "core/manager/sections/section_list.html",
+        {
+            "section_objects": section_objects,
+            "operation_access": operation_permissions.flags(request, "sections"),
+        },
+    )
 
 
 @base_check_required
@@ -2623,7 +2643,8 @@ def manage_section(request, section_id=None):
             raise PermissionDenied("Section reordering is not permitted.")
         form = forms.SectionForm(
             request.POST if request.method == "POST" else None,
-            instance=section, request=request,
+            instance=section,
+            request=request,
         )
         if not can_reorder:
             form.fields.pop("sequence", None)
@@ -2647,11 +2668,17 @@ def manage_section(request, section_id=None):
 def section_articles(request, section_id):
     """Display articles for a section only in the current journal."""
     operation_permissions.require_operation(request, "sections.view_articles")
-    section = get_object_or_404(submission_models.Section, pk=section_id, journal=request.journal)
-    return render(request, "core/manager/sections/section_articles.html", {
-        "section": section,
-        "articles": section.article_set.filter(journal=request.journal),
-    })
+    section = get_object_or_404(
+        submission_models.Section, pk=section_id, journal=request.journal
+    )
+    return render(
+        request,
+        "core/manager/sections/section_articles.html",
+        {
+            "section": section,
+            "articles": section.article_set.filter(journal=request.journal),
+        },
+    )
 
 
 @editor_user_required
@@ -3296,7 +3323,9 @@ class BaseUserList(GenericFacetedListView):
         elif "role" in request.POST:
             form = forms.AccountRoleForm(request.POST)
             if form.is_valid():
-                require_membership_change(request, form.cleaned_data["role"], form.cleaned_data["journal"])
+                require_membership_change(
+                    request, form.cleaned_data["role"], form.cleaned_data["journal"]
+                )
                 accountrole = form.save()
                 message = (
                     f"{accountrole.role} role added "

@@ -300,7 +300,9 @@ def workflow_auto_assign_editors(**kwargs):
 
         assignment_type = "editor"
         for editor in section.editors.all():
-            if not can_receive_editor_assignment(editor, article.journal, assignment_type):
+            if not can_receive_editor_assignment(
+                editor, article.journal, assignment_type
+            ):
                 continue
             assign_editor(
                 article,
@@ -313,7 +315,9 @@ def workflow_auto_assign_editors(**kwargs):
 
         assignment_type = "section-editor"
         for s_editor in section.section_editors.all():
-            if not can_receive_editor_assignment(s_editor, article.journal, assignment_type):
+            if not can_receive_editor_assignment(
+                s_editor, article.journal, assignment_type
+            ):
                 continue
             assign_editor(
                 article,

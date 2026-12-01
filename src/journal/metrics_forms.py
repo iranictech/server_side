@@ -1,4 +1,5 @@
 """Manager-editable settings for each journal's metrics profile."""
+
 from django import forms
 from journal.models import JournalMetrics
 
@@ -35,7 +36,9 @@ class JournalMetricsForm(forms.ModelForm):
             or data.get("manual_review_days") is not None
         )
         if manual_used and not (data.get("manual_source") or "").strip():
-            self.add_error("manual_source", "Source is required for manual measurements.")
+            self.add_error(
+                "manual_source", "Source is required for manual measurements."
+            )
         apc_policy = data.get("apc_policy")
         amount = data.get("apc_amount")
         currency = (data.get("apc_currency") or "").strip().upper()
@@ -46,5 +49,8 @@ class JournalMetricsForm(forms.ModelForm):
             if not currency or len(currency) != 3 or not currency.isalpha():
                 self.add_error("apc_currency", "Enter a three-letter currency code.")
         elif amount is not None or currency:
-            self.add_error("apc_policy", "Choose APC payable for an amount/currency, or clear them.")
+            self.add_error(
+                "apc_policy",
+                "Choose APC payable for an amount/currency, or clear them.",
+            )
         return data

@@ -561,10 +561,7 @@ class Journal(AbstractSiteModel):
         ).count()
 
     def editor_pks(self):
-        return [
-            [str(account.pk), str(account.pk)]
-            for account in self.editors()
-        ]
+        return [[str(account.pk), str(account.pk)] for account in self.editors()]
 
     def journal_users(self, objects=True):
         account_roles = core_models.AccountRole.objects.filter(
@@ -1717,18 +1714,27 @@ class JournalMetrics(models.Model):
         default="unknown",
     )
     apc_amount = models.DecimalField(
-        max_digits=10, decimal_places=2, null=True, blank=True,
+        max_digits=10,
+        decimal_places=2,
+        null=True,
+        blank=True,
         validators=[MinValueValidator(0)],
     )
     apc_currency = models.CharField(max_length=3, blank=True)
 
     # Optional, explicitly documented fallback figures (never overwrite auto).
     manual_acceptance_rate = models.DecimalField(
-        max_digits=5, decimal_places=2, null=True, blank=True,
+        max_digits=5,
+        decimal_places=2,
+        null=True,
+        blank=True,
         validators=[MinValueValidator(0), MaxValueValidator(100)],
     )
     manual_review_days = models.DecimalField(
-        max_digits=8, decimal_places=2, null=True, blank=True,
+        max_digits=8,
+        decimal_places=2,
+        null=True,
+        blank=True,
         validators=[MinValueValidator(0)],
     )
     manual_source = models.TextField(blank=True)

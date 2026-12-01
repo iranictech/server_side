@@ -22,9 +22,7 @@ def inspect_known_sandbox_deposit(deposit_id, client):
     deposit = ZenodoDeposit.objects.get(pk=deposit_id)
 
     if not deposit.is_sandbox:
-        raise ZenodoRecoveryError(
-            "Production deposits are not supported"
-        )
+        raise ZenodoRecoveryError("Production deposits are not supported")
 
     remote_id = deposit.deposition_id
 
@@ -36,18 +34,14 @@ def inspect_known_sandbox_deposit(deposit_id, client):
     try:
         remote = client.get_deposition(remote_id)
     except ZenodoError as exc:
-        raise ZenodoRecoveryError(
-            "Remote deposit could not be verified"
-        ) from exc
+        raise ZenodoRecoveryError("Remote deposit could not be verified") from exc
 
     if (
         not isinstance(remote, dict)
         or type(remote.get("id")) is not int
         or remote["id"] != remote_id
     ):
-        raise ZenodoRecoveryError(
-            "Remote deposition identity mismatch"
-        )
+        raise ZenodoRecoveryError("Remote deposition identity mismatch")
 
     return {
         "local_deposit_id": deposit.pk,

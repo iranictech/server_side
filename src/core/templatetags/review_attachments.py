@@ -1,4 +1,5 @@
 """Render an authorized answer link, preserving a review-page one-click token."""
+
 from django import template
 
 register = template.Library()

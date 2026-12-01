@@ -38,37 +38,23 @@ class ProductionWorkflowError(RuntimeError):
 
 
 def _guard(deposit, client, confirmed):
-    if not getattr(
-        settings, "ZENODO_PRODUCTION_WRITE_ENABLED", False
-    ):
-        raise ProductionWorkflowError(
-            "Production operations are disabled"
-        )
+    if not getattr(settings, "ZENODO_PRODUCTION_WRITE_ENABLED", False):
+        raise ProductionWorkflowError("Production operations are disabled")
 
     if confirmed is not True:
-        raise ProductionWorkflowError(
-            "Explicit confirmation is required"
-        )
+        raise ProductionWorkflowError("Explicit confirmation is required")
 
     if deposit.is_sandbox:
-        raise ProductionWorkflowError(
-            "Sandbox deposit is not allowed"
-        )
+        raise ProductionWorkflowError("Sandbox deposit is not allowed")
 
     if not is_production_article_allowed(deposit.article):
-        raise ProductionWorkflowError(
-            "Article is not approved for Production"
-        )
+        raise ProductionWorkflowError("Article is not approved for Production")
 
     if deposit.article_id == 40:
-        raise ProductionWorkflowError(
-            "Demo article is excluded from Production"
-        )
+        raise ProductionWorkflowError("Demo article is excluded from Production")
 
     if not isinstance(client, ZenodoProductionClient):
-        raise ProductionWorkflowError(
-            "Production client is required"
-        )
+        raise ProductionWorkflowError("Production client is required")
 
 
 def _transition(deposit, expected, **values):
@@ -79,16 +65,12 @@ def _transition(deposit, expected, **values):
     ).update(**values)
 
     if changed != 1:
-        raise ProductionWorkflowError(
-            "Concurrent state change detected"
-        )
+        raise ProductionWorkflowError("Concurrent state change detected")
 
     deposit.refresh_from_db()
 
 
-def create_production_draft(
-    deposit_id, client, *, confirmed=False
-):
+def create_production_draft(deposit_id, client, *, confirmed=False):
     deposit = ZenodoDeposit.objects.get(pk=deposit_id)
 
     _guard(deposit, client, confirmed)
@@ -97,9 +79,7 @@ def create_production_draft(
         deposit.status != ZenodoDeposit.Status.READY
         or deposit.deposition_id is not None
     ):
-        raise ProductionWorkflowError(
-            "Deposit is not ready"
-        )
+        raise ProductionWorkflowError("Deposit is not ready")
 
     current_metadata = build_production_metadata(
         deposit.article,
@@ -107,9 +87,7 @@ def create_production_draft(
     )
 
     if current_metadata != deposit.metadata_snapshot:
-        raise ProductionWorkflowError(
-            "Article metadata changed after preparation"
-        )
+        raise ProductionWorkflowError("Article metadata changed after preparation")
 
     existing_doi = current_metadata.get("doi")
 
@@ -126,18 +104,14 @@ def create_production_draft(
             ) from None
 
         if verification.get("verified") is not True:
-            raise ProductionWorkflowError(
-                "Existing DOI verification failed"
-            )
+            raise ProductionWorkflowError("Existing DOI verification failed")
 
         if not getattr(
             settings,
             "ZENODO_PRODUCTION_EXISTING_DOI_ENABLED",
             False,
         ):
-            raise ProductionWorkflowError(
-                "Existing DOI archival is disabled"
-            )
+            raise ProductionWorkflowError("Existing DOI archival is disabled")
 
     else:
         if not getattr(
@@ -145,9 +119,7 @@ def create_production_draft(
             "ZENODO_PRODUCTION_NEW_DOI_ENABLED",
             False,
         ):
-            raise ProductionWorkflowError(
-                "New DOI reservation is disabled"
-            )
+            raise ProductionWorkflowError("New DOI reservation is disabled")
 
     # Recheck article data after external verification.
     deposit.article.refresh_from_db()
@@ -158,9 +130,7 @@ def create_production_draft(
     )
 
     if refreshed_metadata != deposit.metadata_snapshot:
-        raise ProductionWorkflowError(
-            "Article metadata changed during verification"
-        )
+        raise ProductionWorkflowError("Article metadata changed during verification")
 
     _transition(
         deposit,
@@ -169,14 +139,10 @@ def create_production_draft(
     )
 
     try:
-        draft = client.create_draft(
-            deposit.metadata_snapshot
-        )
+        draft = client.create_draft(deposit.metadata_snapshot)
 
         if not isinstance(draft, Draft):
-            raise ProductionWorkflowError(
-                "Invalid draft response"
-            )
+            raise ProductionWorkflowError("Invalid draft response")
 
         _production_url(draft.bucket_url)
 
@@ -206,18 +172,14 @@ def create_production_draft(
 
 def validate_production_draft(deposit, remote):
     if deposit.is_sandbox:
-        raise ProductionWorkflowError(
-            "Invalid environment"
-        )
+        raise ProductionWorkflowError("Invalid environment")
 
     if (
         type(remote.get("id")) is not int
         or remote["id"] != deposit.deposition_id
         or remote.get("submitted") is not False
     ):
-        raise ProductionWorkflowError(
-            "Remote draft identity mismatch"
-        )
+        raise ProductionWorkflowError("Remote draft identity mismatch")
 
     metadata = remote.get("metadata") or {}
     existing_doi = deposit.metadata_snapshot.get("doi")
@@ -228,28 +190,15 @@ def validate_production_draft(deposit, remote):
         reservation = metadata.get("prereserve_doi") or {}
         remote_doi = reservation.get("doi")
 
-    if (
-        not remote_doi
-        or remote_doi != deposit.reserved_doi
-    ):
-        raise ProductionWorkflowError(
-            "Remote DOI mismatch"
-        )
+    if not remote_doi or remote_doi != deposit.reserved_doi:
+        raise ProductionWorkflowError("Remote DOI mismatch")
 
     links = remote.get("links") or {}
 
-    expected_url = (
-        "https://zenodo.org/deposit/"
-        + str(deposit.deposition_id)
-    )
+    expected_url = "https://zenodo.org/deposit/" + str(deposit.deposition_id)
 
-    if (
-        links.get("html") != expected_url
-        or deposit.record_url != expected_url
-    ):
-        raise ProductionWorkflowError(
-            "Production draft URL mismatch"
-        )
+    if links.get("html") != expected_url or deposit.record_url != expected_url:
+        raise ProductionWorkflowError("Production draft URL mismatch")
 
     return Draft(
         deposition_id=deposit.deposition_id,
@@ -259,28 +208,18 @@ def validate_production_draft(deposit, remote):
     )
 
 
-def upload_production_pdf(
-    deposit_id, client, *, confirmed=False
-):
-    deposit = ZenodoDeposit.objects.select_related(
-        "article"
-    ).get(pk=deposit_id)
+def upload_production_pdf(deposit_id, client, *, confirmed=False):
+    deposit = ZenodoDeposit.objects.select_related("article").get(pk=deposit_id)
 
     _guard(deposit, client, confirmed)
 
     if deposit.status != ZenodoDeposit.Status.DRAFT:
-        raise ProductionWorkflowError(
-            "Deposit is not ready for upload"
-        )
+        raise ProductionWorkflowError("Deposit is not ready for upload")
 
     if deposit.upload_filename or deposit.upload_checksum:
-        raise ProductionWorkflowError(
-            "Previous upload attempt exists"
-        )
+        raise ProductionWorkflowError("Previous upload attempt exists")
 
-    with open_public_article_pdf(deposit.article) as (
-        stream, filename
-    ):
+    with open_public_article_pdf(deposit.article) as (stream, filename):
         size, checksum = _pdf_fingerprint(stream)
 
         _transition(
@@ -293,35 +232,21 @@ def upload_production_pdf(
         )
 
         try:
-            remote = client.get_deposition(
-                deposit.deposition_id
-            )
+            remote = client.get_deposition(deposit.deposition_id)
 
-            draft = validate_production_draft(
-                deposit, remote
-            )
+            draft = validate_production_draft(deposit, remote)
 
             if remote.get("files") != []:
-                raise ProductionWorkflowError(
-                    "Remote file inventory is not empty"
-                )
+                raise ProductionWorkflowError("Remote file inventory is not empty")
 
             client.upload_pdf(draft, stream, filename)
 
-            verified = client.get_deposition(
-                deposit.deposition_id
-            )
+            verified = client.get_deposition(deposit.deposition_id)
 
-            validate_production_draft(
-                deposit, verified
-            )
+            validate_production_draft(deposit, verified)
 
-            if not _remote_file_matches(
-                verified, filename, size, checksum
-            ):
-                raise ProductionWorkflowError(
-                    "PDF fingerprint mismatch"
-                )
+            if not _remote_file_matches(verified, filename, size, checksum):
+                raise ProductionWorkflowError("PDF fingerprint mismatch")
 
         except Exception:
             _transition(
@@ -345,24 +270,16 @@ def upload_production_pdf(
     return deposit
 
 
-def reconcile_production_pdf(
-    deposit_id, client, *, confirmed=False
-):
+def reconcile_production_pdf(deposit_id, client, *, confirmed=False):
     deposit = ZenodoDeposit.objects.get(pk=deposit_id)
 
     _guard(deposit, client, confirmed)
 
-    if deposit.last_error == (
-        "Publication requested; verification required"
-    ):
-        raise ProductionWorkflowError(
-            "Publication reconciliation is required"
-        )
+    if deposit.last_error == ("Publication requested; verification required"):
+        raise ProductionWorkflowError("Publication reconciliation is required")
 
     if deposit.status != ZenodoDeposit.Status.UNKNOWN:
-        raise ProductionWorkflowError(
-            "Deposit is not in an uncertain state"
-        )
+        raise ProductionWorkflowError("Deposit is not in an uncertain state")
 
     if (
         not deposit.deposition_id
@@ -370,9 +287,7 @@ def reconcile_production_pdf(
         or not deposit.upload_size
         or not deposit.upload_checksum
     ):
-        raise ProductionWorkflowError(
-            "Upload fingerprint is unavailable"
-        )
+        raise ProductionWorkflowError("Upload fingerprint is unavailable")
 
     snapshot = {
         "pk": deposit.pk,
@@ -386,9 +301,7 @@ def reconcile_production_pdf(
         "upload_checksum": deposit.upload_checksum,
     }
 
-    remote = client.get_deposition(
-        deposit.deposition_id
-    )
+    remote = client.get_deposition(deposit.deposition_id)
 
     validate_production_draft(deposit, remote)
 
@@ -398,21 +311,15 @@ def reconcile_production_pdf(
         deposit.upload_size,
         deposit.upload_checksum,
     ):
-        raise ProductionWorkflowError(
-            "Remote PDF could not be verified"
-        )
+        raise ProductionWorkflowError("Remote PDF could not be verified")
 
-    changed = ZenodoDeposit.objects.filter(
-        **snapshot
-    ).update(
+    changed = ZenodoDeposit.objects.filter(**snapshot).update(
         status=ZenodoDeposit.Status.UPLOADED,
         last_error="",
     )
 
     if changed != 1:
-        raise ProductionWorkflowError(
-            "Local deposit changed during verification"
-        )
+        raise ProductionWorkflowError("Local deposit changed during verification")
 
     deposit.refresh_from_db()
     return deposit

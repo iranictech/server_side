@@ -171,12 +171,20 @@ def can_manage_file(request, file_object):
     journal = getattr(request, "journal", None)
     if not user or not user.is_authenticated or not user.is_active or not journal:
         return False
-    if not file_object.article_id or not submission_models.Article.objects.filter(
-        pk=file_object.article_id, journal=journal,
-    ).exists():
+    if (
+        not file_object.article_id
+        or not submission_models.Article.objects.filter(
+            pk=file_object.article_id,
+            journal=journal,
+        ).exists()
+    ):
         return False
 
-    if user.is_staff or user.is_editor(request) or user.has_active_manager_authority(request):
+    if (
+        user.is_staff
+        or user.is_editor(request)
+        or user.has_active_manager_authority(request)
+    ):
         return True
 
     if file_object.article_id:

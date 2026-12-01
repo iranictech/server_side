@@ -1132,7 +1132,9 @@ def licenses(request, license_pk=None):
             operation_permissions.require_operation(request, "licenses.reorder")
             if license_pk:
                 return HttpResponseBadRequest("Invalid licence order request.")
-            return operation_permissions.reorder_objects(request, licenses, "order[]", "order")
+            return operation_permissions.reorder_objects(
+                request, licenses, "order[]", "order"
+            )
         operation_permissions.require_operation(
             request, "licenses.edit" if license_obj else "licenses.create"
         )
@@ -1153,10 +1155,16 @@ def licenses(request, license_pk=None):
         messages.add_message(request, messages.INFO, _("License saved."))
         return redirect(reverse("submission_licenses"))
 
-    return render(request, "submission/manager/licenses.html", {
-        "license": license_obj, "form": form, "licenses": licenses,
-        "operation_access": access,
-    })
+    return render(
+        request,
+        "submission/manager/licenses.html",
+        {
+            "license": license_obj,
+            "form": form,
+            "licenses": licenses,
+            "operation_access": access,
+        },
+    )
 
 
 @base_check_required
@@ -1172,23 +1180,36 @@ def delete_license(request, license_pk):
     license_articles = models.Article.objects.filter(license=license_to_delete)
     if request.journal:
         # A malformed cross-journal reference must never be modified by a journal administrator.
-        if (license_articles.exclude(journal=request.journal).exists() or
-                models.SubmissionConfiguration.objects.filter(
-                    default_license=license_to_delete,
-                ).exclude(journal=request.journal).exists()):
+        if (
+            license_articles.exclude(journal=request.journal).exists()
+            or models.SubmissionConfiguration.objects.filter(
+                default_license=license_to_delete,
+            )
+            .exclude(journal=request.journal)
+            .exists()
+        ):
             return HttpResponseBadRequest("Licence is referenced outside this journal.")
         license_articles = license_articles.filter(journal=request.journal)
     if request.method == "POST":
         if "delete" not in request.POST:
             return HttpResponseBadRequest("Invalid deletion request.")
-        messages.add_message(request, messages.INFO, _("License {license_name} deleted.").format(
-            license_name=license_to_delete.name,
-        ))
+        messages.add_message(
+            request,
+            messages.INFO,
+            _("License {license_name} deleted.").format(
+                license_name=license_to_delete.name,
+            ),
+        )
         license_to_delete.delete()
         return redirect(reverse("submission_licenses"))
-    return render(request, "submission/manager/delete_license.html", {
-        "license": license_to_delete, "license_articles": license_articles,
-    })
+    return render(
+        request,
+        "submission/manager/delete_license.html",
+        {
+            "license": license_to_delete,
+            "license_articles": license_articles,
+        },
+    )
 
 
 @editor_user_required

@@ -57,9 +57,11 @@ class TestAPI(TestCase):
             SERVER_NAME=self.journal.domain,
         )
         self.assertEqual(response.status_code, 201)
-        self.assertTrue(core_models.AccountRole.objects.filter(
-            user=self.average_user, journal=self.journal, role=journal_manager_role
-        ).exists())
+        self.assertTrue(
+            core_models.AccountRole.objects.filter(
+                user=self.average_user, journal=self.journal, role=journal_manager_role
+            ).exists()
+        )
 
     @override_settings(URL_CONFIG="domain")
     def test_editor_cannot_assign_journal_manager_role(self):
@@ -82,8 +84,12 @@ class TestAPI(TestCase):
             SERVER_NAME=self.journal.domain,
         )
         self.assertEqual(response.status_code, 403, response.data)
-        self.assertEqual(str(response.data["detail"]),
-                         "Only system Staff may assign or remove Journal Manager.")
-        self.assertFalse(core_models.AccountRole.objects.filter(
-            user=self.average_user, journal=self.journal, role=journal_manager_role
-        ).exists())
+        self.assertEqual(
+            str(response.data["detail"]),
+            "Only system Staff may assign or remove Journal Manager.",
+        )
+        self.assertFalse(
+            core_models.AccountRole.objects.filter(
+                user=self.average_user, journal=self.journal, role=journal_manager_role
+            ).exists()
+        )

@@ -6,7 +6,11 @@ from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from core import models
-from core.gold_operation_permissions import can_manage_operations, explicit_codes, marker
+from core.gold_operation_permissions import (
+    can_manage_operations,
+    explicit_codes,
+    marker,
+)
 from journal.models import Journal
 from utils import setting_handler
 
@@ -39,7 +43,10 @@ def update_role_permissions(request, slug):
 
     with transaction.atomic():
         journal = Journal.objects.select_for_update().get(pk=request.journal.pk)
-        if any(marker(name) in explicit_codes(journal, role) for name in MANAGED_PERMISSIONS):
+        if any(
+            marker(name) in explicit_codes(journal, role)
+            for name in MANAGED_PERMISSIONS
+        ):
             raise PermissionDenied("Use the independent Operation Permissions page.")
         for permission_name in MANAGED_PERMISSIONS:
             submitted = submitted_permissions[permission_name]

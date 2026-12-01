@@ -3,6 +3,7 @@
 The queue predicates use the existing workflow/assignment models. They grant
 no permission to modify articles or to access another journal.
 """
+
 from dataclasses import dataclass
 from urllib.parse import urlencode
 
@@ -78,7 +79,11 @@ def article_workflow_elements(journal):
     workflow = Workflow.objects.filter(journal=journal).order_by("pk").first()
     if workflow is None:
         return []
-    return list(workflow.elements.filter(journal=journal).order_by("order", "element_name", "pk"))
+    return list(
+        workflow.elements.filter(journal=journal).order_by(
+            "order", "element_name", "pk"
+        )
+    )
 
 
 def queue_url(scope, key, page=None):
@@ -92,7 +97,8 @@ def overdue_article_ids(journal, now_date):
     """Distinct manuscripts with an outstanding due review in the latest round."""
     latest_round = (
         ReviewRound.objects.filter(article_id=OuterRef("article_id"))
-        .order_by("-round_number").values("pk")[:1]
+        .order_by("-round_number")
+        .values("pk")[:1]
     )
     return (
         ReviewAssignment.objects.filter(
@@ -102,8 +108,10 @@ def overdue_article_ids(journal, now_date):
             is_complete=False,
             date_declined__isnull=True,
             date_due__lte=now_date,
-        ).exclude(decision="withdrawn")
-        .order_by().values("article_id")
+        )
+        .exclude(decision="withdrawn")
+        .order_by()
+        .values("article_id")
     )
 
 
@@ -114,30 +122,41 @@ def pending_draft_article_ids(journal, **recipient):
             article__journal=journal,
             article__stage__in=sub.REVIEW_ACCESSIBLE_STAGES,
             **recipient,
-        ).filter(Q(editor_decision__isnull=True) | Q(editor_decision=""))
-        .order_by().values("article_id")
+        )
+        .filter(Q(editor_decision__isnull=True) | Q(editor_decision=""))
+        .order_by()
+        .values("article_id")
     )
 
 
 def workflow_label(element):
-    labels = {"review": "Review", "copyediting": "Copyediting",
-              "typesetting": "Typesetting", "production": "Production",
-              "proofing": "Proofing", "prepublication": "Prepublication"}
-    return labels.get(element.element_name, element.element_name.replace("_", " ").replace("-", " ").title())
+    labels = {
+        "review": "Review",
+        "copyediting": "Copyediting",
+        "typesetting": "Typesetting",
+        "production": "Production",
+        "proofing": "Proofing",
+        "prepublication": "Prepublication",
+    }
+    return labels.get(
+        element.element_name,
+        element.element_name.replace("_", " ").replace("-", " ").title(),
+    )
 
 
 def action_url(article, elements, selected, role):
     """Reuse existing routes; do not add bypasses or link to unknown workflows."""
     if selected.key == "decision-drafts":
-        route = "decision_helper" if role == "editor-in-chief" else "review_draft_decision"
+        route = (
+            "decision_helper" if role == "editor-in-chief" else "review_draft_decision"
+        )
     elif article.stage == sub.STAGE_UNASSIGNED:
         route = "review_unassigned_article"
     elif article.stage in CLOSED_STAGES:
         route = "manage_archive_article"
     else:
         element = next(
-            (element for element in elements
-             if article.stage in element.stages), None
+            (element for element in elements if article.stage in element.stages), None
         )
         route = element.jump_url if element else None
     if not route:
@@ -158,10 +177,16 @@ def build_editorial_queues(request):
 
     journal = request.journal
     user_id = request.user.pk
-    articles = sub.Article.objects.filter(journal=journal).exclude(stage=sub.STAGE_UNSUBMITTED)
-    assigned_ids = EditorAssignment.objects.filter(
-        article__journal=journal, editor_id=user_id, editor_type=assignment_type
-    ).order_by().values("article_id")
+    articles = sub.Article.objects.filter(journal=journal).exclude(
+        stage=sub.STAGE_UNSUBMITTED
+    )
+    assigned_ids = (
+        EditorAssignment.objects.filter(
+            article__journal=journal, editor_id=user_id, editor_type=assignment_type
+        )
+        .order_by()
+        .values("article_id")
+    )
     mine = articles.filter(pk__in=Subquery(assigned_ids))
     active = mine.exclude(stage__in=CLOSED_STAGES)
     elements = article_workflow_elements(journal)
@@ -172,23 +197,62 @@ def build_editorial_queues(request):
 
     def add(group, key, label, description, queryset, count=None):
         scope_name = "mine" if group.startswith("mine") else "journal"
-        queue = Queue(key, label, description, scope_name, queryset,
-                      queryset.count() if count is None else count, queue_url(scope_name, key))
+        queue = Queue(
+            key,
+            label,
+            description,
+            scope_name,
+            queryset,
+            queryset.count() if count is None else count,
+            queue_url(scope_name, key),
+        )
         groups[group].append(queue)
         queues[(scope_name, key)] = queue
 
     def add_stages(group, key, label, description, queryset, counts, stages):
         stages = set(stages)
-        add(group, key, label, description, queryset.filter(stage__in=stages),
-            sum(counts.get(stage, 0) for stage in stages))
+        add(
+            group,
+            key,
+            label,
+            description,
+            queryset.filter(stage__in=stages),
+            sum(counts.get(stage, 0) for stage in stages),
+        )
 
-    add("mine", "active", "All active assignments", "Assigned manuscripts not in a final stage.",
-        active, sum(n for stage, n in my_counts.items() if stage not in CLOSED_STAGES))
+    add(
+        "mine",
+        "active",
+        "All active assignments",
+        "Assigned manuscripts not in a final stage.",
+        active,
+        sum(n for stage, n in my_counts.items() if stage not in CLOSED_STAGES),
+    )
     review_buckets = [
-        ("awaiting-review", "Awaiting review start", "Assigned to you; Unassigned or Assigned article stage.", PRE_REVIEW_STAGES),
-        ("under-review", "Under review", "Current article stage is Under Review.", {sub.STAGE_UNDER_REVIEW}),
-        ("revision", "Under revision", "Author revision stage.", {sub.STAGE_UNDER_REVISION}),
-        ("accepted", "Accepted", "Accepted articles still in the review workflow.", {sub.STAGE_ACCEPTED}),
+        (
+            "awaiting-review",
+            "Awaiting review start",
+            "Assigned to you; Unassigned or Assigned article stage.",
+            PRE_REVIEW_STAGES,
+        ),
+        (
+            "under-review",
+            "Under review",
+            "Current article stage is Under Review.",
+            {sub.STAGE_UNDER_REVIEW},
+        ),
+        (
+            "revision",
+            "Under revision",
+            "Author revision stage.",
+            {sub.STAGE_UNDER_REVISION},
+        ),
+        (
+            "accepted",
+            "Accepted",
+            "Accepted articles still in the review workflow.",
+            {sub.STAGE_ACCEPTED},
+        ),
     ]
     covered = set(CLOSED_STAGES)
     for qkey, label, desc, stages in review_buckets:
@@ -202,36 +266,90 @@ def build_editorial_queues(request):
         stages = set(element.stages) - covered - {sub.STAGE_UNSUBMITTED}
         if not stages:
             continue
-        add_stages("mine", "stage-%s" % element.pk, workflow_label(element),
-                   "Assigned manuscripts in this workflow stage.", mine, my_counts, stages)
+        add_stages(
+            "mine",
+            "stage-%s" % element.pk,
+            workflow_label(element),
+            "Assigned manuscripts in this workflow stage.",
+            mine,
+            my_counts,
+            stages,
+        )
         covered.update(stages)
     remaining = set(my_counts) - covered
     if remaining:
-        add_stages("mine", "other-stage", "Other stages", "Assigned manuscripts outside configured stages.",
-                   mine, my_counts, remaining)
-    add_stages("mine", "closed", "Closed manuscripts", "Published, rejected or archived; retained assignment history.",
-               mine, my_counts, CLOSED_STAGES)
+        add_stages(
+            "mine",
+            "other-stage",
+            "Other stages",
+            "Assigned manuscripts outside configured stages.",
+            mine,
+            my_counts,
+            remaining,
+        )
+    add_stages(
+        "mine",
+        "closed",
+        "Closed manuscripts",
+        "Published, rejected or archived; retained assignment history.",
+        mine,
+        my_counts,
+        CLOSED_STAGES,
+    )
 
     overdue_ids = overdue_article_ids(journal, timezone.now().date())
-    add("mine_attention", "overdue", "Articles with overdue reviews",
+    add(
+        "mine_attention",
+        "overdue",
+        "Articles with overdue reviews",
         "At least one outstanding review due today or earlier in the latest round.",
-        mine.filter(pk__in=Subquery(overdue_ids)))
+        mine.filter(pk__in=Subquery(overdue_ids)),
+    )
     if can_oversee:
-        drafts = articles.filter(pk__in=Subquery(pending_draft_article_ids(journal, editor_id=user_id)))
-        add("mine_attention", "decision-drafts", "Decision drafts addressed to me",
-            "Pending drafts assigned to you as recipient, even without an EditorAssignment.", drafts)
+        drafts = articles.filter(
+            pk__in=Subquery(pending_draft_article_ids(journal, editor_id=user_id))
+        )
+        add(
+            "mine_attention",
+            "decision-drafts",
+            "Decision drafts addressed to me",
+            "Pending drafts assigned to you as recipient, even without an EditorAssignment.",
+            drafts,
+        )
     else:
-        drafts = mine.filter(pk__in=Subquery(pending_draft_article_ids(journal, section_editor_id=user_id)))
-        add("mine_attention", "decision-drafts", "My pending decision drafts",
-            "Drafts you submitted that have not received an editorial decision.", drafts)
+        drafts = mine.filter(
+            pk__in=Subquery(
+                pending_draft_article_ids(journal, section_editor_id=user_id)
+            )
+        )
+        add(
+            "mine_attention",
+            "decision-drafts",
+            "My pending decision drafts",
+            "Drafts you submitted that have not received an editorial decision.",
+            drafts,
+        )
 
     if can_oversee:
-        add_stages("journal", "unassigned", "Unassigned", "Article stage is Unassigned (not an assignment count).",
-                   articles, journal_counts, {sub.STAGE_UNASSIGNED})
+        add_stages(
+            "journal",
+            "unassigned",
+            "Unassigned",
+            "Article stage is Unassigned (not an assignment count).",
+            articles,
+            journal_counts,
+            {sub.STAGE_UNASSIGNED},
+        )
         for element in elements:
-            add_stages("journal", "stage-%s" % element.pk, workflow_label(element),
-                       "All journal manuscripts in this configured workflow stage.",
-                       articles, journal_counts, element.stages)
+            add_stages(
+                "journal",
+                "stage-%s" % element.pk,
+                workflow_label(element),
+                "All journal manuscripts in this configured workflow stage.",
+                articles,
+                journal_counts,
+                element.stages,
+            )
         # One distinct union of the configured stage queues for the Main
         # chart's "View all" link. It is not a new visibility grant.
         chart_stages = {sub.STAGE_UNASSIGNED}
@@ -239,17 +357,28 @@ def build_editorial_queues(request):
             chart_stages.update(element.stages)
         chart_articles = articles.filter(stage__in=chart_stages)
         queues[("journal", "all-stages")] = Queue(
-            "all-stages", "All configured stages",
+            "all-stages",
+            "All configured stages",
             "Distinct manuscripts in the displayed journal workflow stages.",
-            "journal", chart_articles, chart_articles.count(),
+            "journal",
+            chart_articles,
+            chart_articles.count(),
             queue_url("journal", "all-stages"),
         )
-        add("journal_attention", "overdue", "Articles with overdue reviews",
+        add(
+            "journal_attention",
+            "overdue",
+            "Articles with overdue reviews",
             "All journal manuscripts with at least one outstanding due review.",
-            articles.filter(pk__in=Subquery(overdue_ids)))
-        add("journal_attention", "decision-drafts", "Pending decision drafts",
+            articles.filter(pk__in=Subquery(overdue_ids)),
+        )
+        add(
+            "journal_attention",
+            "decision-drafts",
+            "Pending decision drafts",
             "Journal manuscripts with a draft awaiting an editorial decision.",
-            articles.filter(pk__in=Subquery(pending_draft_article_ids(journal))))
+            articles.filter(pk__in=Subquery(pending_draft_article_ids(journal))),
+        )
 
     return {
         "editorial_role_label": role_label,
@@ -272,7 +401,9 @@ def dashboard_context(request):
     scope = request.GET.get("scope", "mine")
     key = request.GET.get("queue", "active" if scope == "mine" else "unassigned")
     if scope == "journal" and not can_oversee:
-        raise PermissionDenied("Journal workflow requires the active Editor-in-Chief role.")
+        raise PermissionDenied(
+            "Journal workflow requires the active Editor-in-Chief role."
+        )
     if scope not in ("mine", "journal"):
         raise Http404("Unknown dashboard scope.")
 
@@ -292,9 +423,20 @@ def dashboard_context(request):
         if key == "unassigned":
             route = "review_unassigned"
         else:
-            element = next((item for item in elements if key == "stage-%s" % item.pk), None)
-    elif key in {"awaiting-review", "under-review", "revision", "accepted", "overdue", "decision-drafts"}:
-        element = next((item for item in elements if item.element_name == "review"), None)
+            element = next(
+                (item for item in elements if key == "stage-%s" % item.pk), None
+            )
+    elif key in {
+        "awaiting-review",
+        "under-review",
+        "revision",
+        "accepted",
+        "overdue",
+        "decision-drafts",
+    }:
+        element = next(
+            (item for item in elements if item.element_name == "review"), None
+        )
     elif key.startswith("stage-"):
         element = next((item for item in elements if key == "stage-%s" % item.pk), None)
     if element and (can_oversee or element.element_name in {"review", "copyediting"}):
@@ -305,15 +447,27 @@ def dashboard_context(request):
         except NoReverseMatch:
             pass
 
-    page = Paginator(selected.queryset.order_by(F("date_submitted").desc(nulls_last=True), "-pk"), PAGE_SIZE).get_page(request.GET.get("page"))
-    rows = [{"article": article, "action_url": action_url(article, elements, selected, role)}
-            for article in page.object_list]
+    page = Paginator(
+        selected.queryset.order_by(F("date_submitted").desc(nulls_last=True), "-pk"),
+        PAGE_SIZE,
+    ).get_page(request.GET.get("page"))
+    rows = [
+        {
+            "article": article,
+            "action_url": action_url(article, elements, selected, role),
+        }
+        for article in page.object_list
+    ]
     return {
         **workspace,
         "editorial_sidebar_data": workspace,
         "selected_queue": selected,
         "article_rows": rows,
         "page_obj": page,
-        "previous_page_url": queue_url(scope, key, page.previous_page_number()) if page.has_previous() else None,
-        "next_page_url": queue_url(scope, key, page.next_page_number()) if page.has_next() else None,
+        "previous_page_url": queue_url(scope, key, page.previous_page_number())
+        if page.has_previous()
+        else None,
+        "next_page_url": queue_url(scope, key, page.next_page_number())
+        if page.has_next()
+        else None,
     }

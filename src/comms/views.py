@@ -108,7 +108,11 @@ def manage_news(request, news_pk=None):
                 pk=delete_image_id,
             )
 
-            if file.owner == request.user or request.user.is_staff or can_manage_journal(request):
+            if (
+                file.owner == request.user
+                or request.user.is_staff
+                or can_manage_journal(request)
+            ):
                 file.delete()
                 messages.success(
                     request,

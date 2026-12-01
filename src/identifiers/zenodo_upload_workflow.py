@@ -43,7 +43,8 @@ def _remote_file_matches(remote, filename, size, checksum):
         return False
 
     matches = [
-        item for item in files
+        item
+        for item in files
         if isinstance(item, dict)
         and (item.get("filename") or item.get("key")) == filename
     ]
@@ -56,7 +57,8 @@ def _remote_file_matches(remote, filename, size, checksum):
     return (
         type(item.get("filesize")) is int
         and item["filesize"] == size
-        and item.get("checksum") in (
+        and item.get("checksum")
+        in (
             checksum,
             "md5:" + checksum,
         )
@@ -73,9 +75,7 @@ def upload_sandbox_article_pdf(deposit_id, client):
     if type(deposit_id) is not int or deposit_id <= 0:
         raise ZenodoWorkflowError("Invalid deposit ID")
 
-    deposit = ZenodoDeposit.objects.select_related(
-        "article"
-    ).get(pk=deposit_id)
+    deposit = ZenodoDeposit.objects.select_related("article").get(pk=deposit_id)
 
     if (
         not deposit.is_sandbox
@@ -84,9 +84,7 @@ def upload_sandbox_article_pdf(deposit_id, client):
         or deposit.deposition_id <= 0
         or not deposit.reserved_doi
     ):
-        raise ZenodoWorkflowError(
-            "Deposit is not eligible for upload"
-        )
+        raise ZenodoWorkflowError("Deposit is not eligible for upload")
 
     # Validate the local PDF before claiming the remote operation.
     with open_public_article_pdf(deposit.article) as (
@@ -104,9 +102,7 @@ def upload_sandbox_article_pdf(deposit_id, client):
         )
 
         try:
-            remote = client.get_deposition(
-                deposit.deposition_id
-            )
+            remote = client.get_deposition(deposit.deposition_id)
 
             draft = validate_sandbox_remote_draft(
                 deposit,
@@ -117,20 +113,14 @@ def upload_sandbox_article_pdf(deposit_id, client):
             files = remote.get("files")
 
             if not isinstance(files, list):
-                raise ZenodoWorkflowError(
-                    "Remote file inventory is unavailable"
-                )
+                raise ZenodoWorkflowError("Remote file inventory is unavailable")
 
             if any(
                 isinstance(item, dict)
-                and (
-                    item.get("filename") or item.get("key")
-                ) == filename
+                and (item.get("filename") or item.get("key")) == filename
                 for item in files
             ):
-                raise ZenodoWorkflowError(
-                    "Remote filename already exists"
-                )
+                raise ZenodoWorkflowError("Remote filename already exists")
 
             result = client.upload_pdf(
                 draft,
@@ -138,18 +128,11 @@ def upload_sandbox_article_pdf(deposit_id, client):
                 filename,
             )
 
-            if (
-                not isinstance(result, dict)
-                or result.get("key") != filename
-            ):
-                raise ZenodoWorkflowError(
-                    "Upload response is unverified"
-                )
+            if not isinstance(result, dict) or result.get("key") != filename:
+                raise ZenodoWorkflowError("Upload response is unverified")
 
             # Read back the remote inventory.
-            verified = client.get_deposition(
-                deposit.deposition_id
-            )
+            verified = client.get_deposition(deposit.deposition_id)
 
             validate_sandbox_remote_draft(
                 deposit,
@@ -162,9 +145,7 @@ def upload_sandbox_article_pdf(deposit_id, client):
                 size,
                 checksum,
             ):
-                raise ZenodoWorkflowError(
-                    "Remote PDF verification failed"
-                )
+                raise ZenodoWorkflowError("Remote PDF verification failed")
 
         except Exception:
             updated = ZenodoDeposit.objects.filter(
@@ -173,9 +154,7 @@ def upload_sandbox_article_pdf(deposit_id, client):
                 status=ZenodoDeposit.Status.UPLOADING,
             ).update(
                 status=ZenodoDeposit.Status.UNKNOWN,
-                last_error=(
-                    "PDF upload outcome requires reconciliation"
-                ),
+                last_error=("PDF upload outcome requires reconciliation"),
             )
 
             if updated != 1:
@@ -184,8 +163,7 @@ def upload_sandbox_article_pdf(deposit_id, client):
                 ) from None
 
             raise ZenodoWorkflowError(
-                "PDF upload not confirmed; "
-                "automatic retry is prohibited"
+                "PDF upload not confirmed; automatic retry is prohibited"
             ) from None
 
         updated = ZenodoDeposit.objects.filter(

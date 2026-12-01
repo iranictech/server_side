@@ -62,7 +62,8 @@ def can_view_production_panel(request, article):
         and request.user.is_authenticated
         and request.user.is_active
         and request.user.is_superuser
-        and request.user.pk in getattr(
+        and request.user.pk
+        in getattr(
             settings,
             "ZENODO_PRODUCTION_ALLOWED_USERS",
             (),
@@ -74,10 +75,7 @@ def can_view_production_panel(request, article):
 
 
 def production_panel_context(request, article):
-
-    visible = can_view_production_panel(
-        request, article
-    )
+    visible = can_view_production_panel(request, article)
 
     if not visible:
         return {
@@ -109,35 +107,26 @@ def production_panel_context(request, article):
         ),
         "zenodo_production_deposit": deposit,
         "zenodo_production_eligibility": eligibility,
-        "zenodo_production_can_operate":
-            can_operate_zenodo_production(
-                request, article
-            ),
+        "zenodo_production_can_operate": can_operate_zenodo_production(
+            request, article
+        ),
     }
 
 
 @require_POST
 @csrf_protect
 @production_user_or_editor_required
-def zenodo_production_action(
-    request, article_id, action
-):
-
+def zenodo_production_action(request, article_id, action):
     article = get_object_or_404(
         Article,
         pk=article_id,
         journal=request.journal,
     )
 
-    if (
-        not can_view_production_panel(request, article)
-        or not can_operate_zenodo_production(
-            request, article
-        )
-    ):
-        return HttpResponseForbidden(
-            "Production operation not permitted"
-        )
+    if not can_view_production_panel(
+        request, article
+    ) or not can_operate_zenodo_production(request, article):
+        return HttpResponseForbidden("Production operation not permitted")
 
     if action not in (
         "prepare",
@@ -148,15 +137,11 @@ def zenodo_production_action(
         "publish",
         "reconcile_publish",
     ):
-        return HttpResponseForbidden(
-            "Unsupported Production action"
-        )
+        return HttpResponseForbidden("Unsupported Production action")
 
     if action != "check":
         if request.POST.get("confirm") != "yes":
-            return HttpResponseForbidden(
-                "Explicit confirmation required"
-            )
+            return HttpResponseForbidden("Explicit confirmation required")
 
     destination = reverse(
         "article_identifiers",
@@ -169,9 +154,7 @@ def zenodo_production_action(
     ).first()
 
     try:
-
         if action == "prepare":
-
             if deposit is not None:
                 messages.warning(
                     request,
@@ -201,7 +184,6 @@ def zenodo_production_action(
         client = ZenodoProductionClient()
 
         if action == "create":
-
             create_production_draft(
                 deposit.pk,
                 client,
@@ -214,7 +196,6 @@ def zenodo_production_action(
             )
 
         elif action == "upload":
-
             upload_production_pdf(
                 deposit.pk,
                 client,
@@ -227,7 +208,6 @@ def zenodo_production_action(
             )
 
         elif action == "reconcile":
-
             reconcile_production_pdf(
                 deposit.pk,
                 client,
@@ -262,7 +242,6 @@ def zenodo_production_action(
             )
 
         elif action == "check":
-
             if not deposit.deposition_id:
                 messages.warning(
                     request,
@@ -270,25 +249,19 @@ def zenodo_production_action(
                 )
                 return redirect(destination)
 
-            remote = client.get_deposition(
-                deposit.deposition_id
-            )
+            remote = client.get_deposition(deposit.deposition_id)
 
             if remote.get("id") != deposit.deposition_id:
-                raise ValueError(
-                    "Remote deposit identity mismatch"
-                )
+                raise ValueError("Remote deposit identity mismatch")
 
             messages.info(
                 request,
-                "Production remote deposit checked. "
-                "Remote ID: {}".format(
+                "Production remote deposit checked. Remote ID: {}".format(
                     deposit.deposition_id
                 ),
             )
 
     except Exception:
-
         messages.error(
             request,
             "Production operation could not be confirmed. "

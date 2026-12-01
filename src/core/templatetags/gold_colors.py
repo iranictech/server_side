@@ -13,8 +13,7 @@ register = template.Library()
 HEX_COLOR = re.compile(r"#[0-9a-fA-F]{6}\Z")
 
 COLOR_NAMES = {
-    f"gold_color_{name}": token
-    for name, token, label, default in GOLD_COLOR_TOKENS
+    f"gold_color_{name}": token for name, token, label, default in GOLD_COLOR_TOKENS
 }
 
 
@@ -50,8 +49,6 @@ def gold_color_overrides(journal):
     )
 
     return format_html(
-        '<style id="gold-journal-color-overrides">'
-        ':root {{{}}}'
-        '</style>',
+        '<style id="gold-journal-color-overrides">:root {{{}}}</style>',
         declarations,
     )

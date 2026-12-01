@@ -20,7 +20,10 @@ from submission import models as submission_models
 from journal import models as journal_models
 from repository import models as repository_models
 
-from security.journal_management import require_manager_role_change, require_protected_account_admin
+from security.journal_management import (
+    require_manager_role_change,
+    require_protected_account_admin,
+)
 from core.gold_custom_roles import require_membership_change
 
 
@@ -46,7 +49,9 @@ class AccountViewSet(viewsets.ModelViewSet):
     serializer_class = serializers.AccountSerializer
 
     def perform_update(self, serializer):
-        require_protected_account_admin(self.request.user, serializer.instance, self.request)
+        require_protected_account_admin(
+            self.request.user, serializer.instance, self.request
+        )
         super().perform_update(serializer)
 
     def perform_destroy(self, instance):

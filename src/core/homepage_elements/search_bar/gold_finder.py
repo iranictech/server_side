@@ -34,9 +34,13 @@ def find_journal_fit(request):
     if not 3 <= len(manuscript_text) <= 8000:
         return _error("Enter between 3 and 8000 characters.", 400)
 
-    topics = list(journal.keywords.order_by("word").values_list("word", flat=True)[:100])
+    topics = list(
+        journal.keywords.order_by("word").values_list("word", flat=True)[:100]
+    )
     description = journal.get_setting("general", "journal_description") or ""
-    scope = unescape(strip_tags(str(description or getattr(journal, "description", ""))))[:4000]
+    scope = unescape(
+        strip_tags(str(description or getattr(journal, "description", "")))
+    )[:4000]
 
     # Local semantic model is OPTIONAL, never downloaded at runtime.
     local_model = os.environ.get("GOLD_FINDER_LOCAL_MODEL_DIR") or None

@@ -1476,7 +1476,11 @@ def manage_issues(request, issue_id=None, event=None):
             if request.method != "POST":
                 return HttpResponseNotAllowed(["POST"])
             article_id = request.POST.get("article", "")
-            if len(article_id) > 19 or not article_id.isascii() or not article_id.isdecimal():
+            if (
+                len(article_id) > 19
+                or not article_id.isascii()
+                or not article_id.isdecimal()
+            ):
                 raise Http404
             article = get_object_or_404(
                 issue.articles.all(), pk=article_id, journal=request.journal
@@ -1487,7 +1491,11 @@ def manage_issues(request, issue_id=None, event=None):
     if request.POST:
         if "make_current" in request.POST:
             current_id = request.POST["make_current"]
-            if len(current_id) > 19 or not current_id.isascii() or not current_id.isdecimal():
+            if (
+                len(current_id) > 19
+                or not current_id.isascii()
+                or not current_id.isdecimal()
+            ):
                 raise Http404
             issue = get_object_or_404(issue_list, pk=current_id)
 
@@ -2266,6 +2274,7 @@ def search(request):
     # GOLD_SEARCH_UA_V1: scoped search upgrade; other journals unchanged.
     if getattr(request, "journal", None) and request.journal.code == "ua":
         from journal.gold_search import gold_search
+
         return gold_search(request)
     if settings.ENABLE_FULL_TEXT_SEARCH:
         return full_text_search(request)

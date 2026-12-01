@@ -1,4 +1,5 @@
 """Permission, manager form, and refresh tests for Journal Metrics."""
+
 from decimal import Decimal
 from unittest.mock import patch
 
@@ -19,11 +20,13 @@ class JournalMetricsManagerTests(TestCase):
         cls.journal_one, cls.journal_two = helpers.create_journals()
         cls.manager_one = helpers.create_user(
             "metrics-manager-1@example.com",
-            roles=["journal-manager"], journal=cls.journal_one,
+            roles=["journal-manager"],
+            journal=cls.journal_one,
         )
         cls.manager_two = helpers.create_user(
             "metrics-manager-2@example.com",
-            roles=["journal-manager"], journal=cls.journal_two,
+            roles=["journal-manager"],
+            journal=cls.journal_two,
         )
 
         # Test users must be active to pass Janeway authentication.
@@ -49,7 +52,9 @@ class JournalMetricsManagerTests(TestCase):
         )
         self.assertEqual(response.status_code, 200)
         self.assertEqual(mocked_render.call_args[0][2]["journal"], self.journal_one)
-        self.assertFalse(JournalMetrics.objects.filter(journal=self.journal_one).exists())
+        self.assertFalse(
+            JournalMetrics.objects.filter(journal=self.journal_one).exists()
+        )
 
     def test_manager_cannot_access_another_journal(self):
         with self.assertRaises(PermissionDenied):
@@ -61,29 +66,44 @@ class JournalMetricsManagerTests(TestCase):
             journal_metrics_manager(self._request(None, self.manager_one))
 
     def test_fallback_needs_a_source(self):
-        form = JournalMetricsForm(data={
-            "open_access_policy": "unknown", "apc_policy": "unknown",
-            "manual_review_days": "10", "manual_source": "",
-        })
+        form = JournalMetricsForm(
+            data={
+                "open_access_policy": "unknown",
+                "apc_policy": "unknown",
+                "manual_review_days": "10",
+                "manual_source": "",
+            }
+        )
         self.assertFalse(form.is_valid())
         self.assertIn("manual_source", form.errors)
 
     def test_free_apc_cannot_have_positive_amount(self):
-        form = JournalMetricsForm(data={
-            "open_access_policy": "open", "apc_policy": "free",
-            "apc_amount": "100", "apc_currency": "USD",
-        })
+        form = JournalMetricsForm(
+            data={
+                "open_access_policy": "open",
+                "apc_policy": "free",
+                "apc_amount": "100",
+                "apc_currency": "USD",
+            }
+        )
         self.assertFalse(form.is_valid())
         self.assertIn("apc_policy", form.errors)
 
     @patch("journal.metrics_views.messages.success")
     def test_policy_save_is_journal_specific(self, mocked_messages):
         request = self._request(
-            self.journal_one, self.manager_one, "save",
-            review_target_days="10", issues_per_year="4",
-            open_access_policy="open", apc_policy="free",
-            apc_amount="", apc_currency="",
-            manual_acceptance_rate="", manual_review_days="", manual_source="",
+            self.journal_one,
+            self.manager_one,
+            "save",
+            review_target_days="10",
+            issues_per_year="4",
+            open_access_policy="open",
+            apc_policy="free",
+            apc_amount="",
+            apc_currency="",
+            manual_acceptance_rate="",
+            manual_review_days="",
+            manual_source="",
         )
         response = journal_metrics_manager(request)
         self.assertEqual(response.status_code, 302)
@@ -91,7 +111,9 @@ class JournalMetricsManagerTests(TestCase):
         self.assertEqual(row.review_target_days, 10)
         self.assertEqual(row.issues_per_year, 4)
         self.assertEqual(row.apc_policy, "free")
-        self.assertFalse(JournalMetrics.objects.filter(journal=self.journal_two).exists())
+        self.assertFalse(
+            JournalMetrics.objects.filter(journal=self.journal_two).exists()
+        )
 
     @patch("journal.metrics_views.messages.success")
     def test_refresh_preserves_policy_values(self, mocked_messages):
@@ -110,4 +132,6 @@ class JournalMetricsManagerTests(TestCase):
         self.assertEqual(row.review_target_days, 10)
         self.assertEqual(row.issues_per_year, 4)
         self.assertEqual(row.apc_policy, "free")
-        self.assertFalse(JournalMetrics.objects.filter(journal=self.journal_two).exists())
+        self.assertFalse(
+            JournalMetrics.objects.filter(journal=self.journal_two).exists()
+        )

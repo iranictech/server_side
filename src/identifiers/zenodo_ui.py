@@ -36,6 +36,7 @@ def zenodo_action(request, article_id, action):
         return HttpResponseForbidden("Zenodo operation not permitted")
 
     from identifiers.zenodo_permissions import can_operate_zenodo
+
     if not can_operate_zenodo(request, article):
         return HttpResponseForbidden("Zenodo operation not permitted")
 
@@ -73,6 +74,7 @@ def zenodo_action(request, article_id, action):
             from identifiers.zenodo_workflow import (
                 create_sandbox_remote_draft,
             )
+
             create_sandbox_remote_draft(deposit.pk, client)
             messages.success(request, "Sandbox draft creation completed.")
 
@@ -80,6 +82,7 @@ def zenodo_action(request, article_id, action):
             from identifiers.zenodo_upload_workflow import (
                 upload_sandbox_article_pdf,
             )
+
             upload_sandbox_article_pdf(deposit.pk, client)
             messages.success(request, "Sandbox PDF upload verified.")
 
@@ -87,9 +90,8 @@ def zenodo_action(request, article_id, action):
             from identifiers.zenodo_recovery import (
                 inspect_known_sandbox_deposit,
             )
-            result = inspect_known_sandbox_deposit(
-                deposit.pk, client
-            )
+
+            result = inspect_known_sandbox_deposit(deposit.pk, client)
             messages.info(
                 request,
                 "Remote deposit checked. Remote ID: {}".format(

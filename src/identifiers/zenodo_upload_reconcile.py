@@ -31,21 +31,14 @@ def reconcile_sandbox_pdf_upload(
     """
 
     if type(deposit_id) is not int or deposit_id <= 0:
-        raise ZenodoUploadReconcileError(
-            "Invalid deposit ID"
-        )
+        raise ZenodoUploadReconcileError("Invalid deposit ID")
 
     if type(confirmed) is not bool:
-        raise ZenodoUploadReconcileError(
-            "Confirmation must be boolean"
-        )
+        raise ZenodoUploadReconcileError("Confirmation must be boolean")
 
     deposit = ZenodoDeposit.objects.get(pk=deposit_id)
 
-    if (
-        not deposit.is_sandbox
-        or deposit.status != ZenodoDeposit.Status.UNKNOWN
-    ):
+    if not deposit.is_sandbox or deposit.status != ZenodoDeposit.Status.UNKNOWN:
         raise ZenodoUploadReconcileError(
             "Only uncertain Sandbox deposits can be reconciled"
         )
@@ -83,17 +76,14 @@ def reconcile_sandbox_pdf_upload(
         }
 
     # Conditional update protects against concurrent local changes.
-    updated = ZenodoDeposit.objects.filter(
-        **snapshot
-    ).update(
+    updated = ZenodoDeposit.objects.filter(**snapshot).update(
         status=ZenodoDeposit.Status.UPLOADED,
         last_error="",
     )
 
     if updated != 1:
         raise ZenodoUploadReconcileError(
-            "Local deposit changed during verification; "
-            "manual review required"
+            "Local deposit changed during verification; manual review required"
         )
 
     return {

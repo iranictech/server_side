@@ -127,8 +127,11 @@ def senior_editor_user_required(func):
 
     @base_check_required
     def wrapper(request, *args, **kwargs):
-        if (request.user.has_senior_editor_role(request) or request.user.is_staff
-                or request.user.has_active_manager_authority(request)):
+        if (
+            request.user.has_senior_editor_role(request)
+            or request.user.is_staff
+            or request.user.has_active_manager_authority(request)
+        ):
             return func(request, *args, **kwargs)
 
         else:
@@ -280,8 +283,11 @@ def editor_or_journal_manager_required(func):
 
     @base_check_required
     def wrapper(request, *args, **kwargs):
-        if (request.user.is_staff or request.user.has_senior_editor_role(request)
-                or request.user.has_active_manager_authority(request)):
+        if (
+            request.user.is_staff
+            or request.user.has_senior_editor_role(request)
+            or request.user.has_active_manager_authority(request)
+        ):
             return func(request, *args, **kwargs)
         deny_access(request)
 
@@ -596,9 +602,7 @@ def reviewer_user_for_assignment_required(func):
 
         if access_code is not None:
             try:
-                assignment = assignments.get(
-                    pk=assignment_id, access_code=access_code
-                )
+                assignment = assignments.get(pk=assignment_id, access_code=access_code)
 
                 if assignment:
                     return func(request, *args, **kwargs)
@@ -616,18 +620,14 @@ def reviewer_user_for_assignment_required(func):
 
         try:
             if request.user.is_staff:
-                assignment = assignments.get(
-                    pk=assignment_id
-                )
+                assignment = assignments.get(pk=assignment_id)
 
                 if assignment:
                     return func(request, *args, **kwargs)
                 else:
                     deny_access(request)
 
-            assignment = assignments.get(
-                pk=assignment_id, reviewer=request.user
-            )
+            assignment = assignments.get(pk=assignment_id, reviewer=request.user)
 
             if assignment:
                 if assignment.article.stage not in models.REVIEW_ACCESSIBLE_STAGES:

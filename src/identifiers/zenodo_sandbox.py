@@ -4,6 +4,7 @@ No production Zenodo API, no Janeway database writes, no automatic publication.
 Never place a Zenodo token in a URL or in application logs.
 Official API: https://developers.zenodo.org/
 """
+
 from dataclasses import dataclass
 from datetime import date
 from pathlib import PurePath
@@ -37,7 +38,9 @@ def _sandbox_url(url):
     return url
 
 
-def journal_article_metadata(*, title, creators, description, license_id, publication_date=None):
+def journal_article_metadata(
+    *, title, creators, description, license_id, publication_date=None
+):
     """Validate the minimum metadata required by the legacy deposition API."""
     if not isinstance(title, str) or not title.strip():
         raise ValueError("Article title is required")
@@ -97,12 +100,14 @@ class ZenodoSandboxClient:
         _sandbox_url(url)
         try:
             response = self._session.request(
-                method, url,
+                method,
+                url,
                 headers={
                     "Authorization": "Bearer " + self._token,
                     "User-Agent": "Janeway-Zenodo-Sandbox/0.1",
                 },
-                json=json, data=data,
+                json=json,
+                data=data,
                 timeout=self._timeout,
                 allow_redirects=False,
             )
@@ -127,7 +132,11 @@ class ZenodoSandboxClient:
             html_url = str(obj["links"]["html"])
         except (KeyError, TypeError, ValueError) as exc:
             raise ZenodoError("Draft response lacks required fields") from exc
-        if deposition_id <= 0 or not doi.startswith("10.") or not html_url.startswith(SANDBOX_ORIGIN + "/"):
+        if (
+            deposition_id <= 0
+            or not doi.startswith("10.")
+            or not html_url.startswith(SANDBOX_ORIGIN + "/")
+        ):
             raise ZenodoError("Invalid draft response")
         return Draft(deposition_id, doi, bucket_url, html_url)
 
@@ -141,7 +150,6 @@ class ZenodoSandboxClient:
         bucket = _sandbox_url(draft.bucket_url).rstrip("/")
         return self._request("PUT", bucket + "/" + quote(name, safe=""), data=fileobj)
 
-
     def get_deposition(self, deposition_id):
         """Read a remote sandbox deposition."""
         if type(deposition_id) is not int or deposition_id <= 0:
@@ -151,10 +159,7 @@ class ZenodoSandboxClient:
             "GET",
             DEPOSITIONS_URL + "/" + str(deposition_id),
         )
-        if (
-            not isinstance(obj, dict)
-            or obj.get("id") != deposition_id
-        ):
+        if not isinstance(obj, dict) or obj.get("id") != deposition_id:
             raise ZenodoError("Unexpected deposition response")
 
         return obj

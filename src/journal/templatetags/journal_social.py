@@ -11,7 +11,6 @@ def journal_social_url(image, request):
         return ""
 
     try:
-
         # Prefer a LinkedIn-compatible card for this journal.
         journal = getattr(request, "journal", None)
         favicon = getattr(journal, "favicon", None)
@@ -21,8 +20,7 @@ def journal_social_url(image, request):
                 continue
 
             filename = (
-                candidate.name.rsplit(".", 1)[0]
-                + "_social_linkedin_1200x627_v1.png"
+                candidate.name.rsplit(".", 1)[0] + "_social_linkedin_1200x627_v1.png"
             )
 
             if candidate.storage.exists(filename):

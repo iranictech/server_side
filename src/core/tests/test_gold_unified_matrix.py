@@ -20,23 +20,57 @@ class UnifiedMatrixTests(TestCase):
         cls.one, cls.two = helpers.create_journals()
         cls.one.workflow()
         cls.two.workflow()
-        for slug in ("journal-manager", "editor-in-chief", "author", "reviewer", "editorial-board-member"):
+        for slug in (
+            "journal-manager",
+            "editor-in-chief",
+            "author",
+            "reviewer",
+            "editorial-board-member",
+        ):
             Role.objects.get_or_create(slug=slug, defaults={"name": slug})
-        cls.manager = helpers.create_user("matrix-manager@example.com", ["journal-manager"], cls.one, is_active=True)
-        cls.other_manager = helpers.create_user("other-matrix@example.com", ["journal-manager"], cls.two, is_active=True)
-        cls.worker = helpers.create_user("matrix-worker@example.com", ["author", "reviewer"], cls.one, is_active=True)
+        cls.manager = helpers.create_user(
+            "matrix-manager@example.com", ["journal-manager"], cls.one, is_active=True
+        )
+        cls.other_manager = helpers.create_user(
+            "other-matrix@example.com", ["journal-manager"], cls.two, is_active=True
+        )
+        cls.worker = helpers.create_user(
+            "matrix-worker@example.com", ["author", "reviewer"], cls.one, is_active=True
+        )
         cls.license = helpers.create_licence(cls.one, "Local", "Local")
-        cls.unassigned = helpers.create_article(cls.one, title="Unassigned local", stage=sub.STAGE_UNASSIGNED,
-                                                license=cls.license, abstract="Original abstract")
-        cls.review = helpers.create_article(cls.one, title="Review local", stage=sub.STAGE_UNDER_REVIEW,
-                                            license=cls.license, abstract="Original abstract")
-        cls.copyedit = helpers.create_article(cls.one, title="Copyediting local", stage=sub.STAGE_EDITOR_COPYEDITING)
-        cls.production = helpers.create_article(cls.one, title="Production local", stage=sub.STAGE_TYPESETTING_PLUGIN)
-        cls.draft = helpers.create_article(cls.one, title="Private draft", stage=sub.STAGE_UNSUBMITTED)
-        cls.foreign = helpers.create_article(cls.two, title="Foreign confidential", stage=sub.STAGE_UNDER_REVIEW)
+        cls.unassigned = helpers.create_article(
+            cls.one,
+            title="Unassigned local",
+            stage=sub.STAGE_UNASSIGNED,
+            license=cls.license,
+            abstract="Original abstract",
+        )
+        cls.review = helpers.create_article(
+            cls.one,
+            title="Review local",
+            stage=sub.STAGE_UNDER_REVIEW,
+            license=cls.license,
+            abstract="Original abstract",
+        )
+        cls.copyedit = helpers.create_article(
+            cls.one, title="Copyediting local", stage=sub.STAGE_EDITOR_COPYEDITING
+        )
+        cls.production = helpers.create_article(
+            cls.one, title="Production local", stage=sub.STAGE_TYPESETTING_PLUGIN
+        )
+        cls.draft = helpers.create_article(
+            cls.one, title="Private draft", stage=sub.STAGE_UNSUBMITTED
+        )
+        cls.foreign = helpers.create_article(
+            cls.two, title="Foreign confidential", stage=sub.STAGE_UNDER_REVIEW
+        )
 
     def req(self, user=None, slug="journal-manager", journal=None, data=None):
-        req = RequestFactory().get("/") if data is None else RequestFactory().post("/", data)
+        req = (
+            RequestFactory().get("/")
+            if data is None
+            else RequestFactory().post("/", data)
+        )
         req.user = user or self.manager
         req.journal = journal or self.one
         req.press, req.repository = self.press, None
@@ -44,7 +78,11 @@ class UnifiedMatrixTests(TestCase):
         req.model_content_type = ContentType.objects.get_for_model(req.journal)
         req.active_role_slug = slug
         req.active_role = Role.objects.get(slug=slug)
-        req.journal_roles = list(AccountRole.objects.filter(user=req.user, journal=req.journal).select_related("role"))
+        req.journal_roles = list(
+            AccountRole.objects.filter(
+                user=req.user, journal=req.journal
+            ).select_related("role")
+        )
         req.session = {}
         req._dont_enforce_csrf_checks = True
         return req
@@ -72,14 +110,30 @@ class UnifiedMatrixTests(TestCase):
 
     def test_new_role_in_same_matrix_and_foreign_role_not_listed(self):
         role = self.role()
-        other = custom.create_role(self.req(self.other_manager, journal=self.two), "Foreign role")
+        other = custom.create_role(
+            self.req(self.other_manager, journal=self.two), "Foreign role"
+        )
         response = ops.operation_matrix(self.req())
         self.assertContains(response, "Current Roles")
         self.assertContains(response, "Custom workflow assistant")
         self.assertNotContains(response, "Foreign role")
-        for label in ("Submission", "Review", "Copyediting", "Production", "Sections", "Licences"):
+        for label in (
+            "Submission",
+            "Review",
+            "Copyediting",
+            "Production",
+            "Sections",
+            "Licences",
+        ):
             self.assertContains(response, label)
-        self.assertNotIn(other.pk, [r["role"].pk for r in ops.matrix_context(self.req())["rows"] if r.get("role")])
+        self.assertNotIn(
+            other.pk,
+            [
+                r["role"].pk
+                for r in ops.matrix_context(self.req())["rows"]
+                if r.get("role")
+            ],
+        )
         self.assertFalse(JournalRolePermission.objects.filter(role=role).exists())
 
     def test_each_stage_queue_is_real_and_journal_scoped(self):
@@ -105,36 +159,64 @@ class UnifiedMatrixTests(TestCase):
 
     def test_old_draft_grant_never_activates_stage(self):
         role = self.role()
-        JournalRolePermission.objects.create(journal=self.one, role=role, code="workflow.review")
+        JournalRolePermission.objects.create(
+            journal=self.one, role=role, code="workflow.review"
+        )
         with self.assertRaises(PermissionDenied):
             workflow.journal_queue(self.actor(role), "workflow_review")
 
     def test_builtin_has_no_ceiling_for_registered_stage_actions(self):
         reviewer = Role.objects.get(slug="reviewer")
         self.grant(reviewer, "workflow_production", True)
-        self.assertTrue(ops.can_operation(self.req(self.worker, "reviewer"), "workflow_production.edit_metadata"))
-        self.assertFalse(ops.can_operation(self.req(self.worker, "author"), "workflow_production.edit_metadata"))
+        self.assertTrue(
+            ops.can_operation(
+                self.req(self.worker, "reviewer"), "workflow_production.edit_metadata"
+            )
+        )
+        self.assertFalse(
+            ops.can_operation(
+                self.req(self.worker, "author"), "workflow_production.edit_metadata"
+            )
+        )
 
     def test_stage_toggle_keeps_actions_and_revokes_only_selected_group(self):
         role = self.role()
         self.grant(role, "workflow_review", True)
         self.grant(role, "workflow_submission")
-        req = self.req(data={"action": "save_stage_visibility", "role_id": role.pk,
-                             "stage_group": ["workflow_review"], "visible_stage": ["workflow_review"]})
+        req = self.req(
+            data={
+                "action": "save_stage_visibility",
+                "role_id": role.pk,
+                "stage_group": ["workflow_review"],
+                "visible_stage": ["workflow_review"],
+            }
+        )
         self.assertEqual(ops.operation_matrix(req).status_code, 302)
-        self.assertTrue(ops.can_operation(self.actor(role), "workflow_review.edit_metadata"))
-        req = self.req(data={"action": "save_stage_visibility", "role_id": role.pk,
-                             "stage_group": ["workflow_review"]})
+        self.assertTrue(
+            ops.can_operation(self.actor(role), "workflow_review.edit_metadata")
+        )
+        req = self.req(
+            data={
+                "action": "save_stage_visibility",
+                "role_id": role.pk,
+                "stage_group": ["workflow_review"],
+            }
+        )
         self.assertEqual(ops.operation_matrix(req).status_code, 302)
         self.assertFalse(ops.can_operation(self.actor(role), "workflow_review.view"))
         self.assertTrue(ops.can_operation(self.actor(role), "workflow_submission.view"))
 
     def test_multigroup_save_is_atomic(self):
         role = self.role()
-        req = self.req(data={"action": "save_role_permissions", "role_id": role.pk,
-                             "apply_group": ["workflow_review", "sections"],
-                             "permissions.workflow_review": "workflow_review.view",
-                             "permissions.sections": "sections.delete"})
+        req = self.req(
+            data={
+                "action": "save_role_permissions",
+                "role_id": role.pk,
+                "apply_group": ["workflow_review", "sections"],
+                "permissions.workflow_review": "workflow_review.view",
+                "permissions.sections": "sections.delete",
+            }
+        )
         with self.assertRaises(PermissionDenied):
             ops.operation_matrix(req)
         self.assertFalse(JournalRolePermission.objects.filter(role=role).exists())
@@ -142,8 +224,12 @@ class UnifiedMatrixTests(TestCase):
     def test_protected_and_cross_journal_role_grant_denied(self):
         role = self.role()
         with self.assertRaises(Http404):
-            ops.save_group(self.req(self.other_manager, journal=self.two), "workflow_review",
-                           ["workflow_review.view"], role.pk)
+            ops.save_group(
+                self.req(self.other_manager, journal=self.two),
+                "workflow_review",
+                ["workflow_review.view"],
+                role.pk,
+            )
         for slug in ("journal-manager", "editorial-board-member"):
             with self.assertRaises(PermissionDenied):
                 self.grant(Role.objects.get(slug=slug))
@@ -168,7 +254,9 @@ class UnifiedMatrixTests(TestCase):
         with self.assertRaises(PermissionDenied):
             submission_views.edit_metadata(actor, self.review.pk)
         self.grant(role, edit=True)
-        self.assertEqual(submission_views.edit_metadata(actor, self.review.pk).status_code, 200)
+        self.assertEqual(
+            submission_views.edit_metadata(actor, self.review.pk).status_code, 200
+        )
         with self.assertRaises(Http404):
             submission_views.edit_metadata(actor, self.foreign.pk)
         with self.assertRaises(PermissionDenied):
@@ -183,14 +271,22 @@ class UnifiedMatrixTests(TestCase):
         role = self.role()
         self.grant(role, edit=True)
         data = {
-            "metadata": "1", "title": "Corrected title", "abstract": "Corrected abstract",
-            "section": str(self.review.section_id), "license": str(self.license.pk),
-            "language": "eng", "non_specialist_summary": "Summary",
+            "metadata": "1",
+            "title": "Corrected title",
+            "abstract": "Corrected abstract",
+            "section": str(self.review.section_id),
+            "license": str(self.license.pk),
+            "language": "eng",
+            "non_specialist_summary": "Summary",
         }
         actor = self.actor(role, data=data)
         with patch("submission.views.messages.add_message"):
             response = submission_views.edit_metadata(actor, self.review.pk)
-        self.assertEqual(response.status_code, 302, "Native metadata form must accept the test mutation")
+        self.assertEqual(
+            response.status_code,
+            302,
+            "Native metadata form must accept the test mutation",
+        )
         self.review.refresh_from_db()
         self.assertEqual(self.review.title, "Corrected title")
         self.assertEqual(self.review.stage, sub.STAGE_UNDER_REVIEW)
@@ -209,14 +305,29 @@ class UnifiedMatrixTests(TestCase):
         with self.assertRaises(PermissionDenied):
             submission_views.edit_metadata(self.actor(role), self.review.pk)
         client = self.client_for(role)
-        self.assertEqual(client.get(reverse("review_in_review", kwargs={"article_id": self.review.pk})).status_code, 403)
-        self.assertEqual(client.get(reverse("core_manager_role_workflow")).status_code, 403)
+        self.assertEqual(
+            client.get(
+                reverse("review_in_review", kwargs={"article_id": self.review.pk})
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            client.get(reverse("core_manager_role_workflow")).status_code, 403
+        )
 
     def test_unrelated_native_role_cannot_borrow_production_membership(self):
-        production, _ = Role.objects.get_or_create(slug="production", defaults={"name": "Production"})
-        AccountRole.objects.get_or_create(user=self.worker, role=production, journal=self.one)
+        production, _ = Role.objects.get_or_create(
+            slug="production", defaults={"name": "Production"}
+        )
+        AccountRole.objects.get_or_create(
+            user=self.worker, role=production, journal=self.one
+        )
         with self.assertRaises(PermissionDenied):
-            submission_views.edit_metadata(self.req(self.worker, "author"), self.review.pk)
+            submission_views.edit_metadata(
+                self.req(self.worker, "author"), self.review.pk
+            )
         ops.save_group(self.req(), "workflow_review", [], production.pk)
         with self.assertRaises(PermissionDenied):
-            submission_views.edit_metadata(self.req(self.worker, "production"), self.review.pk)
+            submission_views.edit_metadata(
+                self.req(self.worker, "production"), self.review.pk
+            )

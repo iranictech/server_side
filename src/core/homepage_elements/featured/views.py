@@ -8,7 +8,9 @@ from submission import models as submission_models
 from security.decorators import editor_user_required
 
 from security.journal_management import (
-    can_manage_journal, journal_management_required, require_journal_management,
+    can_manage_journal,
+    journal_management_required,
+    require_journal_management,
 )
 
 
@@ -17,12 +19,10 @@ def featured_articles(request):
     can_configure_featured = can_manage_journal(request)
     can_edit_note = request.user.is_editor_in_chief(request)
     if not can_configure_featured:
-        note_only = (
-            request.method in ("GET", "HEAD")
-            or (
-                request.method == "POST" and "save_note" in request.POST
-                and not ({"article_id", "delete"} & set(request.POST))
-            )
+        note_only = request.method in ("GET", "HEAD") or (
+            request.method == "POST"
+            and "save_note" in request.POST
+            and not ({"article_id", "delete"} & set(request.POST))
         )
         if not (can_edit_note and note_only):
             require_journal_management(request)

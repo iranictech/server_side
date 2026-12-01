@@ -2069,10 +2069,7 @@ class Article(AbstractLastModifiedModel):
             automatic_crossref_enabled,
         )
 
-        if (
-            self.journal.use_crossref
-            and automatic_crossref_enabled(self.journal)
-        ):
+        if self.journal.use_crossref and automatic_crossref_enabled(self.journal):
             id = id_logic.generate_crossref_doi_with_pattern(self)
             if id and self.journal.register_doi_at_acceptance:
                 id.register()

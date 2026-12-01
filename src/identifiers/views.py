@@ -68,12 +68,10 @@ def article_identifiers(request, article_id):
         is_sandbox=True,
     ).first()
 
-    zenodo_ui_enabled = bool(
-        getattr(settings, "ZENODO_SANDBOX_UI_ENABLED", False)
-    )
+    zenodo_ui_enabled = bool(getattr(settings, "ZENODO_SANDBOX_UI_ENABLED", False))
     from identifiers.zenodo_permissions import can_operate_zenodo
-    zenodo_can_operate = can_operate_zenodo(request, article)
 
+    zenodo_can_operate = can_operate_zenodo(request, article)
 
     from identifiers.zenodo_production_ui import (
         production_panel_context,
@@ -102,7 +100,6 @@ def article_identifiers(request, article_id):
             "ZENODO_SANDBOX_PANEL_VISIBLE",
             True,
         ),
-
     }
 
     return render(request, template, context)
@@ -145,15 +142,11 @@ def manage_identifier(request, article_id, identifier_id=None):
         )
 
         if form.is_valid():
-
             from django.db import transaction
             from identifiers.zenodo_models import ZenodoDeposit
 
             with transaction.atomic():
-
-                submission_models.Article.objects.select_for_update().get(
-                    pk=article.pk
-                )
+                submission_models.Article.objects.select_for_update().get(pk=article.pk)
 
                 original = (
                     models.Identifier.objects.filter(
@@ -164,13 +157,11 @@ def manage_identifier(request, article_id, identifier_id=None):
                     else None
                 )
 
-                is_doi = (
-                    form.cleaned_data.get("id_type") == "doi"
-                    or (original and original.id_type == "doi")
+                is_doi = form.cleaned_data.get("id_type") == "doi" or (
+                    original and original.id_type == "doi"
                 )
 
                 if is_doi:
-
                     if original and original.doi_provider == "zenodo":
                         form.add_error(
                             None,
@@ -186,10 +177,14 @@ def manage_identifier(request, article_id, identifier_id=None):
                             "DOI is managed by an existing Zenodo deposit.",
                         )
 
-                    elif models.Identifier.objects.filter(
-                        article=article,
-                        id_type="doi",
-                    ).exclude(pk=identifier_id).exists():
+                    elif (
+                        models.Identifier.objects.filter(
+                            article=article,
+                            id_type="doi",
+                        )
+                        .exclude(pk=identifier_id)
+                        .exists()
+                    ):
                         form.add_error(
                             None,
                             "This article already has a DOI.",
@@ -246,8 +241,7 @@ def show_doi(request, article_id, identifier_id):
     if logic.crossref_blocked_article_ids([article.pk]):
         messages.warning(
             request,
-            "This DOI is managed by Zenodo. "
-            "Crossref operations are unavailable.",
+            "This DOI is managed by Zenodo. Crossref operations are unavailable.",
         )
         return redirect(
             reverse(
@@ -295,8 +289,7 @@ def poll_doi(request, article_id, identifier_id):
     if logic.crossref_blocked_article_ids([article.pk]):
         messages.warning(
             request,
-            "This DOI is managed by Zenodo. "
-            "Crossref operations are unavailable.",
+            "This DOI is managed by Zenodo. Crossref operations are unavailable.",
         )
         return redirect(
             reverse(
@@ -360,8 +353,7 @@ def poll_doi_output(request, article_id, identifier_id):
     if logic.crossref_blocked_article_ids([article.pk]):
         messages.warning(
             request,
-            "This DOI is managed by Zenodo. "
-            "Crossref operations are unavailable.",
+            "This DOI is managed by Zenodo. Crossref operations are unavailable.",
         )
         return redirect(
             reverse(
@@ -414,8 +406,7 @@ def issue_doi(request, article_id, identifier_id):
     if logic.crossref_blocked_article_ids([article.pk]):
         messages.warning(
             request,
-            "This DOI is managed by Zenodo. "
-            "Crossref operations are unavailable.",
+            "This DOI is managed by Zenodo. Crossref operations are unavailable.",
         )
         return redirect(
             reverse(
@@ -439,7 +430,7 @@ def issue_doi(request, article_id, identifier_id):
 
 @require_POST
 @production_user_or_editor_required
-@__import__('django.db', fromlist=['transaction']).transaction.atomic
+@__import__("django.db", fromlist=["transaction"]).transaction.atomic
 def delete_identifier(request, article_id, identifier_id):
     """
     Deletes an identifier
@@ -461,9 +452,7 @@ def delete_identifier(request, article_id, identifier_id):
 
     from identifiers.zenodo_models import ZenodoDeposit
 
-    submission_models.Article.objects.select_for_update().get(
-        pk=article.pk
-    )
+    submission_models.Article.objects.select_for_update().get(pk=article.pk)
 
     identifier.refresh_from_db()
 
@@ -484,7 +473,6 @@ def delete_identifier(request, article_id, identifier_id):
                 kwargs={"article_id": article.pk},
             )
         )
-
 
     identifier.delete()
     messages.add_message(request, messages.SUCCESS, "Identifier deleted.")

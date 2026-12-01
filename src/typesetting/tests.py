@@ -189,8 +189,10 @@ class TestTypesetting(TestCase):
         decorated = security.user_can_manage_file(func)
         kwargs = {"file_id": self.private_file.pk}
         inactive = helpers.create_user(
-            "inactive-file-guard@example.org", roles=["production"],
-            journal=self.journal_one, is_active=False,
+            "inactive-file-guard@example.org",
+            roles=["production"],
+            journal=self.journal_one,
+            is_active=False,
         )
         cases = (
             (AnonymousUser(), self.journal_one),
@@ -200,7 +202,9 @@ class TestTypesetting(TestCase):
         for user, journal in cases:
             with self.subTest(user=user, journal=journal):
                 request = self.prepare_request_with_user(user, journal)
-                self.assertIs(security.can_manage_file(request, self.private_file), False)
+                self.assertIs(
+                    security.can_manage_file(request, self.private_file), False
+                )
                 with self.assertRaises(PermissionDenied):
                     decorated(request, **kwargs)
                 func.assert_not_called()
@@ -210,8 +214,11 @@ class TestTypesetting(TestCase):
         decorated = security.user_can_manage_file(func)
         request = self.prepare_request_with_user(self.editor, self.journal_one)
         with self.assertRaises(Http404):
-            decorated(request, file_id=self.private_file.pk,
-                      article_id=self.article_in_typesetting.pk + 100)
+            decorated(
+                request,
+                file_id=self.private_file.pk,
+                article_id=self.article_in_typesetting.pk + 100,
+            )
         func.assert_not_called()
 
     def test_good_user_can_preview_typesetting_article(self):
