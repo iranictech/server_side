@@ -6,6 +6,7 @@ No remote requests, DOI assignments, or database writes.
 """
 
 from dataclasses import dataclass
+from typing import Optional
 
 from identifiers.models import Identifier
 from identifiers.zenodo_models import ZenodoDeposit
@@ -17,7 +18,7 @@ class ZenodoPreflightResult:
     reason: str
     article_id: int
     existing_dois: tuple
-    existing_deposition_id: int | None = None
+    existing_deposition_id: Optional[int] = None
 
 
 def check_zenodo_eligibility(article, *, is_sandbox=True):

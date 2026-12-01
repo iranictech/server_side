@@ -8,6 +8,7 @@ No Sandbox modifications.
 
 import re
 from dataclasses import dataclass
+from typing import Optional
 
 from django.conf import settings
 from django.db import transaction
@@ -49,8 +50,8 @@ DOI_PATTERN = re.compile(r"10\.\d{4,9}/[^\s]+")
 class ProductionEligibility:
     eligible: bool
     reason: str
-    doi: str | None = None
-    mode: str | None = None
+    doi: Optional[str] = None
+    mode: Optional[str] = None
 
 
 def check_production_eligibility(article, *, check_existing=True):
