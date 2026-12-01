@@ -125,6 +125,7 @@ PUBLIC_READ_ROUTES = frozenset((
     "serve_article_pdf", "serve_article_xml", "serve_article_ris", "serve_article_bib",
     "article_view_galley", "journal_issue_download_galley",
     "journal_indexing", "search", "core_public_profile",
+    "review_attachment_download",
 ))
 
 

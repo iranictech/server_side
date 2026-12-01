@@ -1,5 +1,7 @@
 {% extends "admin/core/base.html" %}}
 
+{% load review_attachments %}
+
 {% block title %}Review Complete{% endblock title %}
 {% block title-section %}Review Complete{% endblock %}
 
@@ -39,7 +41,8 @@
                     <div class="{{ answer.element.width }}">
                         <b>{{ answer.element.name }}</b>
                         <br />
-                        {{ answer.render_answer|linebreaksbr}}
+                        {% render_review_answer answer access_code as attachment_answer %}
+                        {{ attachment_answer|linebreaksbr }}
                         <br /><br />
                     </div>
                 {% endfor %}

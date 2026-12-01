@@ -18,7 +18,7 @@ from django.core.paginator import Paginator, EmptyPage, PageNotAnInteger
 from django.core.files.base import ContentFile
 from django.urls import reverse
 from django.db.models import Q, Count
-from django.http import Http404, HttpResponse, JsonResponse
+from django.http import Http404, HttpResponse, HttpResponseNotAllowed, JsonResponse
 from django.shortcuts import render, get_object_or_404, redirect
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
@@ -1452,6 +1452,8 @@ def manage_issues(request, issue_id=None, event=None):
     """
     from core.logic import resize_and_crop
 
+    if request.journal is None:
+        raise Http404
     issue_list = models.Issue.objects.filter(journal=request.journal)
     issue, modal, form, galley_form, sort_form = (
         None,
@@ -1462,7 +1464,7 @@ def manage_issues(request, issue_id=None, event=None):
     )
 
     if issue_id:
-        issue = get_object_or_404(models.Issue, pk=issue_id)
+        issue = get_object_or_404(issue_list, pk=issue_id)
         form = issue_forms.NewIssue(instance=issue, journal=issue.journal)
         galley_form = issue_forms.IssueGalleyForm()
         sort_form = issue_forms.SortForm()
@@ -1471,16 +1473,23 @@ def manage_issues(request, issue_id=None, event=None):
         if event == "delete":
             modal = "deleteme"
         if event == "remove":
-            article_id = request.GET.get("article")
+            if request.method != "POST":
+                return HttpResponseNotAllowed(["POST"])
+            article_id = request.POST.get("article", "")
+            if len(article_id) > 19 or not article_id.isascii() or not article_id.isdecimal():
+                raise Http404
             article = get_object_or_404(
-                submission_models.Article, pk=article_id, pk__in=issue.article_pks
+                issue.articles.all(), pk=article_id, journal=request.journal
             )
             issue.articles.remove(article)
             return redirect(reverse("manage_issues_id", kwargs={"issue_id": issue.pk}))
 
     if request.POST:
         if "make_current" in request.POST:
-            issue = models.Issue.objects.get(id=request.POST["make_current"])
+            current_id = request.POST["make_current"]
+            if len(current_id) > 19 or not current_id.isascii() or not current_id.isdecimal():
+                raise Http404
+            issue = get_object_or_404(issue_list, pk=current_id)
 
             if issue.is_published():
                 request.journal.current_issue = issue
@@ -1495,6 +1504,8 @@ def manage_issues(request, issue_id=None, event=None):
             return redirect(reverse("manage_issues"))
 
         if "delete_issue" in request.POST:
+            if issue is None:
+                raise Http404
             issue.delete()
             return redirect(reverse("manage_issues"))
 
@@ -2040,6 +2051,11 @@ def manage_archive_article(request, article_id):
     template = "journal/manage/archive_article.html"
     context = {
         "article": article,
+        "can_finalize_decision": (
+            request.user.is_staff
+            or request.user.has_senior_editor_role(request)
+            or request.user.has_active_manager_authority(request)
+        ),
         "galleys": galleys,
         "identifiers": identifiers,
         "newnote_form": newnote_form,

@@ -26,7 +26,7 @@ class DraftDecisionForm(forms.ModelForm):
 
     class Meta:
         model = models.DecisionDraft
-        exclude = ("section_editor", "article", "editor_decision")
+        exclude = ("section_editor", "article", "editor_decision", "editor_decline_rationale")
 
     def __init__(self, *args, **kwargs):
         newly_created = kwargs.get("instance") is None

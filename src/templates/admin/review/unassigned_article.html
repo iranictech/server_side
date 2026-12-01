@@ -290,10 +290,14 @@
                             <li>
                                 <a href="{% url 'review_move_to_review' article.pk %}?return={% url 'review_in_review' article.pk %}"><i
                                         class="fa fa-check action-icon">&nbsp;</i>Move to Review</a></li>
+                            {% if can_finalize_decision %}
                             <li><a href="{% url 'review_decision' article.id 'accept' %}"><i
                                     class="fa fa-check-circle action-icon">&nbsp;</i>Accept Article</a></li>
                             <li><a href="{% url 'review_decision' article.id 'decline' %}"><i
                                     class="fa fa-minus-circle action-icon">&nbsp;</i>Decline Article</a></li>
+                            {% else %}
+                            <li><a href="{% url 'review_draft_decision' article.pk %}">Draft Decision</a></li>
+                            {% endif %}
                         </ul>
                     {% else %}
                         <div class="bs-callout bs-callout-info">

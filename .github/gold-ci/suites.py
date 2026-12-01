@@ -1,4 +1,4 @@
-"""The 14 audited suites; counts are the minimum stable-baseline coverage."""
+"""The audited suites; counts are the minimum stable-baseline coverage."""
 
 SUITES = {
     "gold-regression": (151, [
@@ -35,4 +35,6 @@ SUITES = {
         "core.tests.test_views", "core.tests.test_models", "core.tests.test_forms",
     ]),
     "main-workspace": (7, ["core.tests.test_gold_main_workspace"]),
+    "object-scope": (67, ["core.tests.test_gold_object_scope_validation"]),
+    "object-scope-concurrency": (1, ["core.tests.test_gold_object_scope_concurrent"]),
 }

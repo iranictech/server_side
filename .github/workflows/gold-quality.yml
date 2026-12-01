@@ -30,7 +30,7 @@ jobs:
       matrix:
         suite: [gold-regression, policy-acceptance, native-security, submission,
                 review, reviewer-matching, copyediting, production, typesetting,
-                proofing, publication, api, core-admin, main-workspace]
+                proofing, publication, api, core-admin, main-workspace, object-scope]
     env:
       DB_VENDOR: sqlite
     steps:
@@ -82,7 +82,8 @@ jobs:
       matrix:
         suite: [gold-regression, policy-acceptance, native-security, submission,
                 review, reviewer-matching, copyediting, production, typesetting,
-                proofing, publication, api, core-admin, main-workspace]
+                proofing, publication, api, core-admin, main-workspace, object-scope,
+                object-scope-concurrency]
     services:
       postgres:
         image: postgres:16

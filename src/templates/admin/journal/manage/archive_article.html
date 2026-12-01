@@ -168,7 +168,7 @@
             </div>
         </div>
     </div>
-    {% if article.stage == 'Rejected' %}
+    {% if article.stage == 'Rejected' and can_finalize_decision %}
     <div class="large-12 columns">
         <div class="box">
             <div class="title-area">

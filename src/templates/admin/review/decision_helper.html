@@ -29,6 +29,7 @@
             <div class="large-6 columns">
                 <h2><span class="fa fa-gavel"></span> Make a Decision</h2>
                 {% if article.date_accepted or article.date_declined %}
+                    <a class="button" href="{% url 'review_draft_decision' article.pk %}">View Draft Decisions</a>
                     <div class="large-12 columns">
                         <div class="bs-callout bs-callout-warning">
                             <p><span class="fa fa-exclamation-triangle"> </span> <strong>Note: </strong> Decision options have been disabled as this article has already been {% if article.date_accepted %}accepted{% else %}rejected{% endif %}.</p>
@@ -42,33 +43,25 @@
                         <br />
                     {% endif %}
                     <div class="button-group small stacked">
-                        {% if journal_settings.general.draft_decisions %}
-                            <a class="button" href="{% url 'review_draft_decision' article.pk %}"><i
-                                    class="fa fa-pencil-square action-icon">&nbsp;</i>Draft
-                                Decisions</a>
+                        <a class="button" href="{% url 'review_draft_decision' article.pk %}">
+                            <i class="fa fa-pencil-square action-icon">&nbsp;</i>Draft Decisions
+                        </a>
+                        {% if can_finalize_decision %}
+                            <a href="{% url 'review_decision' article.id 'accept' %}" class="button success">
+                                <i class="fa fa-check-circle action-icon">&nbsp;</i>Accept Article</a>
+                            <a href="{% url 'review_decision' article.id 'decline' %}" class="button alert">
+                                <i class="fa fa-minus-circle action-icon">&nbsp;</i>Reject Article</a>
+                            <a href="{% url 'review_request_revisions' article.pk %}" class="button warning">
+                                <i class="fa fa-inbox action-icon">&nbsp;</i>Request Revisions</a>
                         {% endif %}
-                        {% if not journal_settings.general.draft_decisions or editor %}
-                            <a href="{% url 'review_decision' article.id 'accept' %}"
-                               class="button success"><i
-                                    class="fa fa-check-circle action-icon">&nbsp;</i>Accept
-                                Article</a> Accept Article</a>
-                            <a href="#" data-open="newround"
-                               class="button warning"><i
-                                    class="fa fa-plus-circle action-icon">&nbsp;</i>New
-                                Review Round
+                        {% if not journal_settings.general.draft_decisions or can_finalize_decision %}
+                            <a href="#" data-open="newround" class="button warning">
+                                <i class="fa fa-plus-circle action-icon">&nbsp;</i>New Review Round
                             </a>
-                            <a href="{% url 'review_decision' article.id 'decline' %}"
-                               class="button alert"><i
-                                    class="fa fa-minus-circle action-icon">&nbsp;</i>Reject
-                                Article</a>
-                            <a href="{% url 'review_request_revisions' article.pk %}"
-                               class="button warning"><i
-                                    class="fa fa-inbox action-icon">&nbsp;</i>Request
-                                Revisions</a>
                             {% if journal_settings.general.enable_share_reviews_decision %}
-                            <a href="{% url 'editor_share_reviews' article.pk %}"
-                               class="button info"><i
-                                    class="fa fa-share-square-o action-icon">&nbsp;</i>Share Reviews</a>
+                            <a href="{% url 'editor_share_reviews' article.pk %}" class="button info">
+                                <i class="fa fa-share-square-o action-icon">&nbsp;</i>Share Reviews
+                            </a>
                             {% endif %}
                         {% endif %}
                     </div>
